@@ -1,7 +1,7 @@
 //! The command: runs as a Claude Code Stop hook that blocks a reply not in
 //! one of the languages given with `--lang`, or, with `detect`, tells the
-//! language of a text. The forms, outputs and exit codes are those the
-//! README gives.
+//! language of a text. Its tests, with those of its submodules and of
+//! `tests/cli.rs`, check the forms, outputs and exit codes.
 
 mod args;
 mod english_names;
@@ -385,8 +385,8 @@ mod tests {
         assert_ne!(outcome.stderr, "");
     }
 
-    // The README, on the output of the hook, gives the keys `decision` and
-    // `reason`. Their order, the compact form and the
+    // The Claude Code hooks document gives the keys `decision` and `reason`
+    // for a Stop hook that blocks. Their order, the compact form and the
     // text are the output as it is now, which is kept as it is.
     #[test]
     fn the_hook_writes_its_block_as_one_line_of_json() {
@@ -552,7 +552,7 @@ mod tests {
     // The Claude Code hooks document gives `stop_hook_active` as a boolean (the
     // example of the Stop input). Without one, the hook cannot tell whether a
     // stop hook made the turn go on, so it lets the reply through by exiting
-    // with 1 (the README, on the exit codes of the hook).
+    // with 1, which that document gives as a non-blocking error.
     #[test]
     fn a_hook_input_without_a_boolean_stop_hook_active_exits_with_1() {
         for active in [None, Some(json!("true")), Some(json!(1)), Some(Value::Null)] {
