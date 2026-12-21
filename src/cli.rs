@@ -23,13 +23,13 @@ use reason::block_reason;
 const USAGE: &str = "\
 使い方:
   lgate --lang <言語> [--lang <言語> ...]
-      Claude Code の Stop の hook として動く。hook の入力を標準入力で受け、
-      返事の言語を見分けられ、それが書いたどの言語でもないときに却下する。
+      Claude Code の Stop フックとして動く。フックの入力を標準入力で受け、
+      応答の言語を判定でき、それが指定したどの言語でもないときにブロックする。
   lgate detect [文章 ...]
-      文章 (引数を空白でつないだもの。引数が無ければ標準入力) の言語の名前を出す。
-      見分けられないときは und を出す。
+      文章 (引数を空白でつないだもの。引数が無ければ標準入力) の言語コードを出力する。
+      判定できないときは und を出力する。
   lgate --help
-      この使い方と、--lang に書ける言語の名前を出す。";
+      この使い方と、--lang に指定できる言語を出力する。";
 
 /// Runs the command with `args` (without the program name) and gives its
 /// exit code: 0 when it answers, and 1 when it cannot (the arguments are
@@ -101,29 +101,31 @@ impl fmt::Display for Failure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Failure::UnknownArgument(arg) => write!(f, "知らない引数です: {arg}"),
-            Failure::NoLanguageAfterLang => write!(f, "--lang のあとに言語の名前がありません"),
+            Failure::NoLanguageAfterLang => {
+                write!(f, "--lang のあとに言語コードか英語名がありません")
+            }
             Failure::UnknownLanguage(name) => write!(
                 f,
-                "知らない言語の名前です: {name} (書ける名前は lgate --help で見られます)"
+                "知らない言語コードか英語名です: {name} (指定できる言語は lgate --help で確認できます)"
             ),
-            Failure::NoLang => write!(f, "確かめる言語を --lang で書いてください"),
+            Failure::NoLang => write!(f, "許可する言語を --lang で指定してください"),
             Failure::StdinIsTerminal => write!(
                 f,
-                "hook の入力を標準入力で渡してください。文章の言語を見るときは lgate detect を使います"
+                "フックの入力を標準入力で渡してください。文章の言語を調べるときは lgate detect を使います"
             ),
             Failure::ArgsNotUtf8 => write!(f, "引数が UTF-8 ではありません"),
             Failure::InputNotUtf8 => write!(f, "標準入力が UTF-8 ではありません"),
             Failure::Read(error) => write!(f, "標準入力を読めません: {error}"),
             Failure::HookInputNotJson(error) => {
-                write!(f, "hook の入力を JSON として読めません: {error}")
+                write!(f, "フックの入力を JSON として読めません: {error}")
             }
             Failure::NoStopHookActive => {
-                write!(f, "hook の入力に、真偽値の stop_hook_active がありません")
+                write!(f, "フックの入力に、真偽値の stop_hook_active がありません")
             }
             Failure::NoReply => {
                 write!(
                     f,
-                    "hook の入力に、文字列の last_assistant_message がありません"
+                    "フックの入力に、文字列の last_assistant_message がありません"
                 )
             }
             Failure::Write(error) => write!(f, "標準出力に書けません: {error}"),
@@ -145,7 +147,7 @@ fn read_text(stdin: &mut dyn Read) -> Result<String, Failure> {
 /// English names.
 fn print_help(stdout: &mut dyn Write) -> Result<(), Failure> {
     let mut help = format!(
-        "{USAGE}\n\n言語の名前 (名前か英語名のどちらでも書ける。大文字と小文字は区別しない):\n"
+        "{USAGE}\n\n言語コードと英語名 (どちらでも指定できる。大文字と小文字は区別しない):\n"
     );
     for (name, english) in language_names() {
         help.push_str(&format!("  {name:<4}{}\n", english.join(", ")));
@@ -386,15 +388,16 @@ mod tests {
     }
 
     // The Claude Code hooks document gives the keys `decision` and `reason`
-    // for a Stop hook that blocks. Their order, the compact form and the
-    // text are the output as it is now, which is kept as it is.
+    // for a Stop hook that blocks. Their order and the compact form are the
+    // output as it is now, which is kept as it is. The text is the one for
+    // `--lang ja` alone.
     #[test]
     fn the_hook_writes_its_block_as_one_line_of_json() {
         let outcome = run_with(args(&["--lang", "ja"]), &hook_input(false, ENGLISH));
         assert_eq!(
             outcome.stdout,
-            "{\"decision\":\"block\",\"reason\":\"返事が日本語ではありませんでした (判定した言語: en)。\
-             日本語で書き直してください。英語のまま残す部分は、コードブロックに入れると判定から除かれます。\"}\n"
+            "{\"decision\":\"block\",\"reason\":\"応答が日本語ではありませんでした (判定した言語: en)。\
+             日本語で書き直してください。英語のまま残す部分は、コードブロックに入れると判定に含まれません。\"}\n"
         );
     }
 

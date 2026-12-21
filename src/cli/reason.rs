@@ -9,10 +9,11 @@ const JAPANESE: &str = "ja";
 /// languages to check are `languages` (one or more names, without `und`).
 pub(super) fn block_reason(detected: &str, languages: &[&str]) -> String {
     match languages {
-        // The text lgate gave before languages could be chosen, kept as it was.
+        // Kept in the form lgate gave before languages could be chosen: it
+        // names only Japanese, and calls the part to keep the English part.
         [JAPANESE] => format!(
-            "返事が日本語ではありませんでした (判定した言語: {detected})。日本語で書き直してください。\
-             英語のまま残す部分は、コードブロックに入れると判定から除かれます。"
+            "応答が日本語ではありませんでした (判定した言語: {detected})。日本語で書き直してください。\
+             英語のまま残す部分は、コードブロックに入れると判定に含まれません。"
         ),
         _ if languages.contains(&JAPANESE) => {
             let names: Vec<&str> = languages
@@ -20,8 +21,8 @@ pub(super) fn block_reason(detected: &str, languages: &[&str]) -> String {
                 .map(|name| if *name == JAPANESE { "日本語" } else { name })
                 .collect();
             format!(
-                "返事が{}のどれでもありませんでした (判定した言語: {detected})。{}で書き直してください。\
-                 ほかの言語のまま残す部分は、コードブロックに入れると判定から除かれます。",
+                "応答が{}のどれでもありませんでした (判定した言語: {detected})。{}で書き直してください。\
+                 ほかの言語のまま残す部分は、コードブロックに入れると判定に含まれません。",
                 spaced(&join(&names, "、"), true),
                 spaced(&join(&names, "か"), false),
             )
@@ -85,14 +86,12 @@ fn english_list(names: &[&str]) -> String {
 mod tests {
     use super::block_reason;
 
-    // The text from before languages could be chosen (with `--lang ja`
-    // alone, the same as now).
     #[test]
-    fn japanese_alone_gives_the_text_from_before() {
+    fn japanese_alone_gives_a_japanese_text_naming_only_japanese() {
         assert_eq!(
             block_reason("en", &["ja"]),
-            "返事が日本語ではありませんでした (判定した言語: en)。日本語で書き直してください。\
-             英語のまま残す部分は、コードブロックに入れると判定から除かれます。"
+            "応答が日本語ではありませんでした (判定した言語: en)。日本語で書き直してください。\
+             英語のまま残す部分は、コードブロックに入れると判定に含まれません。"
         );
     }
 
@@ -100,13 +99,13 @@ mod tests {
     fn japanese_and_others_give_a_japanese_text_naming_them_all() {
         assert_eq!(
             block_reason("de", &["ja", "en"]),
-            "返事が日本語、en のどれでもありませんでした (判定した言語: de)。日本語か en で書き直してください。\
-             ほかの言語のまま残す部分は、コードブロックに入れると判定から除かれます。"
+            "応答が日本語、en のどれでもありませんでした (判定した言語: de)。日本語か en で書き直してください。\
+             ほかの言語のまま残す部分は、コードブロックに入れると判定に含まれません。"
         );
         assert_eq!(
             block_reason("de", &["en", "ja"]),
-            "返事が en、日本語のどれでもありませんでした (判定した言語: de)。en か日本語で書き直してください。\
-             ほかの言語のまま残す部分は、コードブロックに入れると判定から除かれます。"
+            "応答が en、日本語のどれでもありませんでした (判定した言語: de)。en か日本語で書き直してください。\
+             ほかの言語のまま残す部分は、コードブロックに入れると判定に含まれません。"
         );
     }
 
