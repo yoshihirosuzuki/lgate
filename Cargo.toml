@@ -1,0 +1,15 @@
+[package]
+name = "lgate"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+# The code under src/cld2/ is rewritten from CLD2 and stays under Apache-2.0
+# (src/cld2/LICENSE); the rest is MIT OR Apache-2.0.
+license = "(MIT OR Apache-2.0) AND Apache-2.0"
+publish = false
+
+[workspace]
+members = ["tools/cld2-tablegen"]
+
+[dependencies]
+serde_json = "1.0.157"
