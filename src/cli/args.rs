@@ -1,4 +1,4 @@
-//! Reads the arguments of the command into what to do (issue #40): run as a
+//! Reads the arguments of the command into what to do: run as a
 //! Stop hook with `--lang`, tell the language of a text with `detect`, or
 //! print the help with `--help`.
 

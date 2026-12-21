@@ -589,7 +589,7 @@ mod tests {
         assert_eq!((outcome.code, outcome.stdout.as_str()), (0, ""));
     }
 
-    // issue #40: with no Japanese to check, the reason is in English.
+    // With no Japanese to check, the reason is in English.
     #[test]
     fn the_hook_blocks_a_japanese_reply_when_japanese_is_not_given() {
         let outcome = run_with(args(&["--lang", "en"]), &hook_input(false, JAPANESE));

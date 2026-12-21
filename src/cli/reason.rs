@@ -1,7 +1,7 @@
 //! The `reason` of a block: tells Claude the language the reply was judged
 //! to be in and asks it to write the reply again in a language to check.
 //! In Japanese when the languages to check include Japanese, and in English
-//! otherwise (issue #40).
+//! otherwise.
 
 const JAPANESE: &str = "ja";
 
@@ -85,8 +85,8 @@ fn english_list(names: &[&str]) -> String {
 mod tests {
     use super::block_reason;
 
-    // The text from before languages could be chosen (issue #40: with
-    // `--lang ja` alone, the same as now).
+    // The text from before languages could be chosen (with `--lang ja`
+    // alone, the same as now).
     #[test]
     fn japanese_alone_gives_the_text_from_before() {
         assert_eq!(

@@ -8,8 +8,8 @@
 //! Each of its three commands builds them with one test file
 //! (`compact_lang_det_test.cc` or `cld2_unittest_full.cc`), which is not
 //! among the 24. The C++ programs that gave their expected values are not
-//! kept here: the plan of issue #35 builds the C++ CLD2 only to check the
-//! rewrite, under `lgate/tmp/`, and does not commit it.
+//! kept here: the C++ CLD2 was built only to check the rewrite, and is not
+//! committed.
 //!
 //! The programs were built by clang++ (Apple clang 21.0.0) as follows:
 //!
