@@ -1,5 +1,8 @@
 # lgate
 
+[![License: (MIT OR Apache-2.0) AND Apache-2.0](https://img.shields.io/badge/license-(MIT_OR_Apache--2.0)_AND_Apache--2.0-blue.svg)](#ライセンス)
+[![CI](https://github.com/yoshihirosuzuki/lgate/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yoshihirosuzuki/lgate/actions/workflows/ci.yml)
+
 lgate is a Claude Code Stop hook that keeps Claude's replies in the languages you choose. When it finds a reply written in another language, it blocks the reply so that Claude rewrites it. Build it from source with Cargo. The rest of this README is in Japanese.
 
 lgate は、Claude Code の応答を指定した言語に保つための Stop フックです。応答が指定した言語以外で書かれていると判定すると、応答をブロックし、Claude に書き直させます。
@@ -7,6 +10,8 @@ lgate は、Claude Code の応答を指定した言語に保つための Stop �
 ## ビルド
 
 Rust 1.100 以降が必要です。動作は macOS でのみ確認しています。
+
+リリースはまだありません。次の手順では、`main` の最新のコミットをビルドします。
 
 ```sh
 git clone https://github.com/yoshihirosuzuki/lgate.git
@@ -53,6 +58,29 @@ ja
 $ echo 'This is a short sentence written in English.' | ./target/release/lgate detect
 en
 ```
+
+## バージョンと互換性
+
+バージョン番号は [Semantic Versioning 2.0.0](https://semver.org/lang/ja/spec/v2.0.0.html) に従います。互換性を保つのは、次のものです。
+
+- コマンドのオプション
+- `--lang` に指定できる言語
+- 標準入力で受け取る形
+- `lgate detect` の出力の形
+- フックが出力する JSON の形
+- 終了コード
+
+次のものは、互換性を保つ対象に含めません。
+
+- どの言語と判定するか
+- 書き直しを頼む文と、エラーの文面
+- Rust のライブラリとしての関数
+
+1.0.0 より前は、互換性を壊す変更をしたときにマイナーバージョンを上げます。バージョンごとの変更は [CHANGELOG.md](CHANGELOG.md) にあります。
+
+## 質問と貢献
+
+質問、不具合の報告、要望の出し先は [SUPPORT.md](SUPPORT.md) に、変更を提案する手順は [CONTRIBUTING.md](CONTRIBUTING.md) にあります。参加するときは、[行動規範](CODE_OF_CONDUCT.md)を守ってください。
 
 ## ライセンス
 

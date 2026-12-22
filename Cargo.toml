@@ -1,15 +1,43 @@
-[package]
-name = "lgate"
-version = "0.1.0"
-edition = "2024"
-rust-version = "1.100"
-# The code under src/cld2/ is rewritten from CLD2 and stays under Apache-2.0
-# (src/cld2/LICENSE); the rest is MIT OR Apache-2.0.
-license = "(MIT OR Apache-2.0) AND Apache-2.0"
-publish = false
-
 [workspace]
 members = ["tools/cld2-tablegen"]
 
+[workspace.package]
+edition = "2024"
+# The same major.minor as `rust` in mise.toml and the build section of
+# README.md; the rust-version-check job of ci.yml compares the three.
+rust-version = "1.100"
+repository = "https://github.com/yoshihirosuzuki/lgate"
+
+[package]
+name = "lgate"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+description = "Claude Code Stop hook that keeps Claude's replies in the languages you choose"
+# The code under src/cld2/ is rewritten from CLD2 and stays under Apache-2.0
+# (src/cld2/LICENSE); the rest is MIT OR Apache-2.0.
+license = "(MIT OR Apache-2.0) AND Apache-2.0"
+keywords = ["claude-code", "hook", "language-detection", "cld2"]
+categories = ["command-line-utilities", "text-processing"]
+# Files for developing in the repository, which building from the published
+# crate does not use. Check with `cargo package --list`.
+exclude = [
+  "/.editorconfig",
+  "/.gitattributes",
+  "/.github",
+  "/about.hbs",
+  "/about.toml",
+  "/dist-workspace.toml",
+  "/justfile",
+  "/mise.toml",
+  "/tools",
+]
+
 [dependencies]
 serde_json = "1.0.157"
+
+# The profile that dist builds the release archives with.
+[profile.dist]
+inherits = "release"
+lto = "thin"

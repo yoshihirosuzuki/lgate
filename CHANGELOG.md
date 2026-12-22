@@ -1,0 +1,14 @@
+# 変更履歴
+
+Notable changes to lgate, in Japanese. The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
+
+lgate の主な変更を記録します。形式は [Keep a Changelog 1.1.0](https://keepachangelog.com/ja/1.1.0/) に基づき、バージョン番号は [Semantic Versioning 2.0.0](https://semver.org/lang/ja/spec/v2.0.0.html) に従います。互換性を保つ範囲は、README の「[バージョンと互換性](README.md#バージョンと互換性)」にあります。
+
+## [Unreleased]
+
+### 追加
+
+- Claude Code の Stop フック: 応答の言語が `--lang` で指定した言語のどれでもないと判定すると、応答をブロックして書き直させる
+- `lgate detect`: 渡した文章の言語コードを出力する
+
+[Unreleased]: https://github.com/yoshihirosuzuki/lgate/commits/main

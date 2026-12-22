@@ -1,3 +1,18 @@
 /target/
 tmp/
 .DS_Store
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ecdsa
+id_ed25519
+credentials
+credentials.json
+credentials.toml

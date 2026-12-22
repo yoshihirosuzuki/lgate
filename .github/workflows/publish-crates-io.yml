@@ -1,0 +1,77 @@
+# Publishes lgate to crates.io. release.yml calls it on a tagged release
+# (`publish-jobs` in dist-workspace.toml).
+#
+# It gets a short-lived token by crates.io Trusted Publishing, so the
+# repository holds no crates.io token. crates.io lets a crate set that up only
+# after its first version is published by hand; CONTRIBUTING.md has the steps.
+#
+# `.github/workflows/actions.lock` pins every action to a commit. Run
+# `gh actions-lock` after changing any `uses:`.
+
+name: Publish to crates.io
+
+on:
+  workflow_call:
+    inputs:
+      # dist passes its plan to every publish job; this one does not use it.
+      plan:
+        required: true
+        type: string
+
+env:
+  # Incremental compilation only adds files that no later run reuses.
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+
+jobs:
+  crates-io-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # release.yml grants its publish jobs only `id-token` and `packages`, and a
+    # called workflow that asks for more does not start. Checking out this
+    # public repository needs no permission.
+    permissions:
+      # For the OIDC token that crates.io exchanges for its own.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the Rust toolchain
+        run: bash .github/scripts/install-rust.sh
+
+      # crates.io refuses a version that it already has. That is the case for
+      # the first release, published by hand, and when this job is run again,
+      # and neither should fail the release.
+      - name: Look for this version on crates.io
+        id: published
+        run: |
+          version=$(cargo metadata --format-version 1 --no-deps --locked \
+            | jq -r '.packages[] | select(.name == "lgate") | .version')
+          status=$(curl --proto '=https' --tlsv1.2 -sSL --retry 3 \
+            -o "$RUNNER_TEMP/index.jsonl" -w '%{http_code}' \
+            https://index.crates.io/lg/at/lgate)
+          case "$status" in
+            200)
+              found=$(jq -s --arg version "$version" \
+                'any(.[]; .vers == $version)' "$RUNNER_TEMP/index.jsonl") ;;
+            404)
+              found=false ;;
+            *)
+              echo "::error::The crates.io index answered $status."
+              exit 1 ;;
+          esac
+          echo "lgate $version on crates.io: $found"
+          echo "found=$found" >> "$GITHUB_OUTPUT"
+
+      - name: Authenticate to crates.io
+        if: steps.published.outputs.found != 'true'
+        id: auth
+        uses: rust-lang/crates-io-auth-action@v1.0.6
+
+      - name: Publish
+        if: steps.published.outputs.found != 'true'
+        run: cargo publish -p lgate --locked
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}

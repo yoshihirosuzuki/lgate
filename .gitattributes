@@ -1,0 +1,5 @@
+* text=auto eol=lf
+
+# The CLD2 tables that src/cld2/tables/ embeds: Git must never change a byte
+# of them, whatever their contents look like.
+*.bin binary

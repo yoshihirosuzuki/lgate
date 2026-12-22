@@ -1,0 +1,65 @@
+name: 不具合の報告 (Bug report)
+description: lgate が動かない、期待と違う動作をする (lgate fails or does not work as expected)
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form asks what you did, what happened, what you expected, and which lgate and OS you use.
+
+        脆弱性はここに書かず、[SECURITY.md](https://github.com/yoshihirosuzuki/lgate/blob/main/SECURITY.md) の手順で報告してください。
+
+  - type: textarea
+    id: tried
+    attributes:
+      label: 行ったこと (What did you do?)
+      description: 実行したコマンドか、Claude Code の設定と、判定された応答や文章を書いてください。この issue は公開されるので、公開できない内容は伏せてください。
+      placeholder: |
+        lgate detect 'これは日本語で書いた短い文章です。'
+    validations:
+      required: true
+
+  - type: textarea
+    id: happened
+    attributes:
+      label: 起きたこと (What happened?)
+      description: 出力やエラーをそのまま書いてください。
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期待した動作 (What did you expect?)
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: lgate のバージョン (lgate version)
+      description: リリースのバージョンか、ビルドしたコミット (`git rev-parse HEAD` の出力) を書いてください。
+    validations:
+      required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: OS と CPU (OS and architecture)
+      options:
+        - macOS (arm64)
+        - macOS (x86_64)
+        - Linux (x86_64)
+        - Linux (arm64)
+        - Windows (x86_64)
+        - その他 (Other)
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: 補足 (Anything else?)
+    validations:
+      required: false

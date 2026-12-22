@@ -1,0 +1,42 @@
+// Settings of Renovate, which opens the pull requests that update the Cargo
+// dependencies, the GitHub Actions and the Rust version in mise.toml.
+// Options: https://docs.renovatebot.com/configuration-options/
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["config:recommended", "schedule:weekly"],
+
+  // Leaves time for a broken or malicious release to be found and withdrawn.
+  // Fixes for known vulnerabilities do not wait, for this or for the schedule.
+  minimumReleaseAge: "3 days",
+
+  packageRules: [
+    {
+      // Merged once the checks that `main` requires pass. Not versions 0.x:
+      // there, a minor version may break compatibility.
+      matchUpdateTypes: ["minor", "patch"],
+      matchCurrentVersion: "!/^v?0\\./",
+      automerge: true,
+      automergeStrategy: "merge-commit",
+    },
+    {
+      // dist chooses the runners in release.yml.
+      matchFileNames: [".github/workflows/release.yml"],
+      matchDatasources: ["github-runners"],
+      enabled: false,
+    },
+  ],
+
+  customManagers: [
+    {
+      // dist generates release.yml with the versions in dist-workspace.toml,
+      // so an update of an action has to change both files: ci.yml fails when
+      // they differ.
+      customType: "regex",
+      managerFilePatterns: ["/^dist-workspace\\.toml$/"],
+      matchStrings: [
+        '"(?<depName>actions/[a-z-]+)" = "(?<currentValue>v[^"]+)"',
+      ],
+      datasourceTemplate: "github-tags",
+    },
+  ],
+}
