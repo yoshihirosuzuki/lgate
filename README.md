@@ -9,7 +9,7 @@ lgate は、Claude Code の応答を指定した言語に保つための Stop �
 
 ## ビルド
 
-Rust 1.100 以降が必要です。動作は macOS でのみ確認しています。
+Rust 1.100 以降が必要です。macOS、Linux、Windows で、テストが通ることを確認しています。Claude Code に設定して動かすことは、macOS でのみ確認しています。
 
 リリースはまだありません。次の手順では、`main` の最新のコミットをビルドします。
 
@@ -19,7 +19,7 @@ cd lgate
 cargo build --release
 ```
 
-ビルドすると `target/release/lgate` ができます。
+ビルドすると `target/release/lgate` (Windows では `target/release/lgate.exe`) ができます。
 
 ## 設定
 
