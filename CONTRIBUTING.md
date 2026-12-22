@@ -58,7 +58,7 @@ cargo test -p cld2-tablegen -- --ignored
 
 ## Rust のバージョンを上げる
 
-`mise.toml` の Rust を更新する PR は、[Renovate](https://docs.renovatebot.com/) が作ります。1.100 から 1.101 のようにマイナーバージョンが上がる PR では、CI が失敗します。`Cargo.toml` の `rust-version` と、README の「ビルド」に書いたバージョンも同じマイナーバージョンに直し、その PR にコミットを足してください。
+`mise.toml` の Rust を更新する PR は、[Renovate](https://docs.renovatebot.com/) が作ります。1.100 から 1.101 のようにマイナーバージョンが上がる PR では、CI が失敗します。`Cargo.toml` の `rust-version` と、README の「Cargo でビルドする」に書いたバージョンも同じマイナーバージョンに直し、その PR にコミットを足してください。
 
 ## リリースする (メンテナー向け)
 
@@ -77,11 +77,7 @@ cargo test -p cld2-tablegen -- --ignored
   [0.1.0]: https://github.com/yoshihirosuzuki/lgate/releases/tag/v0.1.0
   ```
 
-最初のリリースでは、次の変更も入れます。
-
-- README の「ビルド」を、リリースのバージョンを指定する手順に書き換える
-- README に、GitHub Releases の最新のバージョンを示すバッジを足す
-- `SECURITY.md` の「サポート対象のバージョン」を、リリースしたバージョンに合わせて書き換える
+- README の「インストール」にあるコマンドのバージョン (2 つのインストーラーの URL、`cargo install`、`git clone`) を、リリースするバージョンに書き換える
 
 ### 2. すべての OS と CPU でテストする
 

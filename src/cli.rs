@@ -20,6 +20,11 @@ use args::Command;
 use language_name::{UNDETERMINED, language_names, primary_language_subtag};
 use reason::block_reason;
 
+const NAME_AND_VERSION: &str = concat!("lgate ", env!("CARGO_PKG_VERSION"));
+
+const ABOUT: &str =
+    "Claude Code の応答を、指定した言語に保つ Stop フック。文章の言語を調べることもできる。";
+
 const USAGE: &str = "\
 使い方:
   lgate --lang <言語> [--lang <言語> ...]
@@ -29,7 +34,9 @@ const USAGE: &str = "\
       文章 (引数を空白でつないだもの。引数が無ければ標準入力) の言語コードを出力する。
       判定できないときは und を出力する。
   lgate --help
-      この使い方と、--lang に指定できる言語を出力する。";
+      この使い方と、--lang に指定できる言語を出力する。
+  lgate --version
+      lgate のバージョンを出力する。";
 
 /// Runs the command with `args` (without the program name) and gives its
 /// exit code: 0 when it answers, and 1 when it cannot (the arguments are
@@ -46,7 +53,9 @@ pub fn run(
     stderr: &mut dyn Write,
 ) -> u8 {
     let result = args::parse(args, stdin_is_terminal).and_then(|command| match command {
+        Command::Usage => print_usage(stdout),
         Command::Help => print_help(stdout),
+        Command::Version => print_version(stdout),
         Command::Detect(words) if words.is_empty() => {
             read_text(stdin).and_then(|text| print_language(&text, stdout))
         }
@@ -75,6 +84,7 @@ enum Failure {
     UnknownLanguage(String),
     NoLang,
     StdinIsTerminal,
+    NoText,
     InputNotUtf8,
     Read(io::Error),
     HookInputNotJson(serde_json::Error),
@@ -93,6 +103,7 @@ impl Failure {
                 | Failure::NoLanguageAfterLang
                 | Failure::NoLang
                 | Failure::StdinIsTerminal
+                | Failure::NoText
         )
     }
 }
@@ -113,6 +124,7 @@ impl fmt::Display for Failure {
                 f,
                 "フックの入力を標準入力で渡してください。文章の言語を調べるときは lgate detect を使います"
             ),
+            Failure::NoText => write!(f, "言語を調べる文章を、引数か標準入力で渡してください"),
             Failure::ArgsNotUtf8 => write!(f, "引数が UTF-8 ではありません"),
             Failure::InputNotUtf8 => write!(f, "標準入力が UTF-8 ではありません"),
             Failure::Read(error) => write!(f, "標準入力を読めません: {error}"),
@@ -143,16 +155,24 @@ fn read_text(stdin: &mut dyn Read) -> Result<String, Failure> {
     String::from_utf8(read_input(stdin)?).map_err(|_| Failure::InputNotUtf8)
 }
 
+fn print_usage(stdout: &mut dyn Write) -> Result<(), Failure> {
+    writeln!(stdout, "{NAME_AND_VERSION}\n{ABOUT}\n\n{USAGE}").map_err(Failure::Write)
+}
+
 /// Writes the usage and, for `--lang`, every name of a language with its
 /// English names.
 fn print_help(stdout: &mut dyn Write) -> Result<(), Failure> {
     let mut help = format!(
-        "{USAGE}\n\n言語コードと英語名 (どちらでも指定できる。大文字と小文字は区別しない):\n"
+        "{ABOUT}\n\n{USAGE}\n\n言語コードと英語名 (どちらでも指定できる。大文字と小文字は区別しない):\n"
     );
     for (name, english) in language_names() {
         help.push_str(&format!("  {name:<4}{}\n", english.join(", ")));
     }
     stdout.write_all(help.as_bytes()).map_err(Failure::Write)
+}
+
+fn print_version(stdout: &mut dyn Write) -> Result<(), Failure> {
+    writeln!(stdout, "{NAME_AND_VERSION}").map_err(Failure::Write)
 }
 
 fn print_language(text: &str, stdout: &mut dyn Write) -> Result<(), Failure> {
@@ -494,6 +514,20 @@ mod tests {
     }
 
     #[test]
+    fn version_exits_with_1_when_it_cannot_be_written() {
+        let mut stderr = Vec::new();
+        let code = run(
+            &args(&["--version"]),
+            false,
+            &mut &b""[..],
+            &mut Broken,
+            &mut stderr,
+        );
+        assert_eq!(code, 1);
+        assert_ne!(stderr, b"");
+    }
+
+    #[test]
     fn the_hook_exits_with_1_when_its_input_cannot_be_read() {
         let mut stderr = Vec::new();
         let code = run(
@@ -625,9 +659,52 @@ mod tests {
     #[test]
     fn the_hook_with_a_terminal_for_its_input_exits_with_1_and_the_usage() {
         let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
-        let code = run(&args(&[]), true, &mut &b""[..], &mut stdout, &mut stderr);
+        let code = run(
+            &args(&["--lang", "ja"]),
+            true,
+            &mut &b""[..],
+            &mut stdout,
+            &mut stderr,
+        );
         assert_eq!((code, stdout.as_slice()), (1, &b""[..]));
         assert!(String::from_utf8(stderr).unwrap().contains("lgate --lang"));
+    }
+
+    // `Broken` fails when it is read: the command must not wait for an input.
+    #[test]
+    fn detect_with_no_text_in_a_terminal_exits_with_1_and_the_usage() {
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        let code = run(
+            &args(&["detect"]),
+            true,
+            &mut Broken,
+            &mut stdout,
+            &mut stderr,
+        );
+        assert_eq!((code, stdout.as_slice()), (1, &b""[..]));
+        assert!(String::from_utf8(stderr).unwrap().contains("lgate detect"));
+    }
+
+    // The same guidelines: a command that needs arguments and is run with
+    // none shows a concise help.
+    #[test]
+    fn no_arguments_in_a_terminal_print_the_version_and_the_usage_and_exit_with_0() {
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        let code = run(&args(&[]), true, &mut &b""[..], &mut stdout, &mut stderr);
+        assert_eq!((code, stderr.as_slice()), (0, &b""[..]));
+        let stdout = String::from_utf8(stdout).unwrap();
+        assert!(stdout.starts_with(&format!("lgate {}\n", env!("CARGO_PKG_VERSION"))));
+        assert!(stdout.contains("lgate --lang") && stdout.contains("lgate --help"));
+        // The languages are only in the help.
+        assert!(!stdout.contains("Japanese"));
+    }
+
+    #[test]
+    fn no_arguments_in_a_terminal_exit_with_1_when_the_usage_cannot_be_written() {
+        let mut stderr = Vec::new();
+        let code = run(&args(&[]), true, &mut &b""[..], &mut Broken, &mut stderr);
+        assert_eq!(code, 1);
+        assert_ne!(stderr, b"");
     }
 
     #[test]
@@ -638,6 +715,28 @@ mod tests {
         assert!(outcome.stdout.contains("  ja  Japanese\n"));
         assert!(outcome.stdout.contains("  es  Spanish, Castilian\n"));
         assert_eq!(outcome.stderr, "");
+    }
+
+    // In a terminal too, where the hook would exit with 1.
+    #[test]
+    fn version_prints_the_name_and_the_version_of_the_package_and_exits_with_0() {
+        for option in ["--version", "-V"] {
+            let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+            let code = run(
+                &args(&[option]),
+                true,
+                &mut &b""[..],
+                &mut stdout,
+                &mut stderr,
+            );
+            assert_eq!(code, 0, "{option}");
+            assert_eq!(
+                String::from_utf8(stdout).unwrap(),
+                format!("lgate {}\n", env!("CARGO_PKG_VERSION")),
+                "{option}"
+            );
+            assert_eq!(stderr, b"", "{option}");
+        }
     }
 
     #[test]

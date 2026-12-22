@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks that every place that names the Rust version names the same
 # major.minor: `rust` in mise.toml, which development and CI build with,
-# `rust-version` in Cargo.toml, and the build section of README.md.
+# `rust-version` in Cargo.toml, and the install section of README.md.
 #
 # Usage: bash .github/scripts/check-rust-version.sh
 set -euo pipefail

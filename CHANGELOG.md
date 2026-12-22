@@ -6,9 +6,13 @@ lgate の主な変更を記録します。形式は [Keep a Changelog 1.1.0](htt
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-22
+
 ### 追加
 
 - Claude Code の Stop フック: 応答の言語が `--lang` で指定した言語のどれでもないと判定すると、応答をブロックして書き直させる
 - `lgate detect`: 渡した文章の言語コードを出力する
+- `lgate --version`: lgate のバージョンを出力する
 
-[Unreleased]: https://github.com/yoshihirosuzuki/lgate/commits/main
+[Unreleased]: https://github.com/yoshihirosuzuki/lgate/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/yoshihirosuzuki/lgate/releases/tag/v0.1.0
