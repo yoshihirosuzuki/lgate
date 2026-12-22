@@ -1,8 +1,10 @@
 [package]
 name = "cld2-tablegen"
 version = "0.1.0"
-edition = "2024"
-rust-version = "1.100"
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+description = "Converts the tables of the C++ CLD2 into the data that lgate embeds"
 license = "MIT OR Apache-2.0"
 publish = false
 

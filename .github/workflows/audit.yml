@@ -1,0 +1,99 @@
+# Daily scan of the dependencies against the RustSec advisory database.
+#
+# This is not a check on pull requests: a new advisory makes the scan fail
+# without any change here, so it would fail pull requests that have nothing
+# to do with it. A failure opens an issue instead. `just check` runs the same
+# scan by hand.
+#
+# Dependabot alerts read the GitHub Advisory Database, which does not have
+# every RustSec advisory.
+#
+# `.github/workflows/actions.lock` pins every action to a commit. Run
+# `gh actions-lock` after changing any `uses:`.
+
+name: audit
+
+on:
+  schedule:
+    # Not on the hour: GitHub delays or drops scheduled runs at busy times,
+    # and the start of every hour is one.
+    - cron: '37 21 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Incremental compilation only adds files that no later run reuses.
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+
+jobs:
+  audit:
+    name: cargo audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # To open the issue.
+      issues: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the Rust toolchain
+        run: bash .github/scripts/install-rust.sh
+
+      - uses: Swatinem/rust-cache@v2.9.3
+
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+
+      # The last step restores the failure that `continue-on-error` hides.
+      # `--color never`: the output goes into the issue.
+      - name: cargo audit
+        id: scan
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cargo audit --deny warnings --color never 2>&1 | tee "$RUNNER_TEMP/audit.txt"
+
+      # One open issue at a time, found by its label, so that an advisory
+      # without a fix does not open one every day. The label must exist in the
+      # repository.
+      - name: Report the failure as an issue
+        if: steps.scan.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ALERT_LABEL: security-advisory
+        run: |
+          open_alerts=$(gh issue list --label "$ALERT_LABEL" --state open --json number --jq 'length')
+          if [ "$open_alerts" -gt 0 ]; then
+            echo "An alert issue is already open; not opening another."
+            exit 0
+          fi
+          {
+            echo "\`cargo audit --deny warnings\` failed on \`$GITHUB_REF_NAME\`."
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/audit.txt"
+            echo '```'
+            echo
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            echo "Opened by \`.github/workflows/audit.yml\`. Close this issue once the scan passes: while it is open, later failures do not open another."
+          } > "$RUNNER_TEMP/issue-body.md"
+          gh issue create \
+            --title "cargo audit failed" \
+            --label "$ALERT_LABEL" \
+            --body-file "$RUNNER_TEMP/issue-body.md"
+
+      - name: Restore the result of the scan
+        if: steps.scan.outcome == 'failure'
+        run: exit 1

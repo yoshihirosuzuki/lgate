@@ -1,0 +1,40 @@
+# Checks that release.yml is what dist generates from dist-workspace.toml.
+#
+# A tagged release stops in its first job when the two differ. release.yml
+# does not run on pull requests, so this check shows the difference there.
+# To fix it, change dist-workspace.toml or .github/build-setup.yml, not
+# release.yml, and run `dist generate`.
+#
+# `.github/workflows/actions.lock` pins every action to a commit. Run
+# `gh actions-lock` after changing any `uses:`.
+
+name: release-workflow-check
+
+# Only ci.yml calls this, so that its `ci-gate` job covers it. Do not add
+# `concurrency` here: see the comment on it in ci.yml.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  dist-generate-check:
+    name: release.yml up to date
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # The same version as `cargo-dist-version` in dist-workspace.toml: any
+      # other version of dist refuses to run.
+      - name: Install dist
+        run: |
+          version=$(sed -n 's/^cargo-dist-version = "\(.*\)"$/\1/p' dist-workspace.toml)
+          curl --proto '=https' --tlsv1.2 -LsSf \
+            "https://github.com/axodotdev/cargo-dist/releases/download/v${version}/cargo-dist-installer.sh" | sh
+
+      - name: Check release.yml
+        run: dist generate --check

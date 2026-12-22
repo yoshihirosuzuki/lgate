@@ -1,0 +1,58 @@
+# The release build and the whole test suite on every platform that releases
+# are built for. Run it by hand before a release: ci.yml runs the tests on
+# Linux x86_64 only, and release.yml runs none.
+#
+# `.github/workflows/actions.lock` pins every action to a commit. Run
+# `gh actions-lock` after changing any `uses:`.
+
+name: verify
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Incremental compilation only adds files that no later run reuses.
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-and-test:
+    name: build + test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # The runners that dist builds the release archives on. `dist plan
+        # --output-format=json` shows them under `artifacts_matrix`.
+        os:
+          - ubuntu-22.04
+          - ubuntu-22.04-arm
+          - windows-2022
+          - macos-15
+          - macos-15-intel
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the Rust toolchain
+        shell: bash
+        run: bash .github/scripts/install-rust.sh
+
+      # `dist` is the profile that dist builds the release archives with.
+      - name: Build
+        run: cargo build --profile dist --locked
+
+      - name: Run the built command
+        shell: bash
+        run: |
+          answer=$(./target/dist/lgate detect 'これは日本語で書いた短い文章です。')
+          echo "$answer"
+          [ "$answer" = ja ]
+
+      - name: Test
+        run: cargo test --workspace --profile dist --locked --no-fail-fast

@@ -1,0 +1,17 @@
+# Steps that dist copies into the build jobs of release.yml, before
+# `dist build` (`github-build-setup` in dist-workspace.toml). Run
+# `dist generate` after changing this file.
+#
+# They write target/THIRD-PARTY-LICENSES.txt, which every archive contains.
+# To run `dist build` on your own computer, run the commands of the last two
+# steps first.
+- name: Install the Rust toolchain
+  shell: bash
+  run: bash .github/scripts/install-rust.sh
+- name: Install cargo-about
+  run: cargo install cargo-about --version 0.9.3 --locked --features cli
+- name: Generate third-party licenses
+  shell: bash
+  run: |
+    mkdir -p target
+    cargo about generate --locked --fail -o target/THIRD-PARTY-LICENSES.txt about.hbs

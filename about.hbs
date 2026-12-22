@@ -1,0 +1,48 @@
+THIRD-PARTY LICENSES
+
+The lgate executable contains the work of others listed below.
+
+================================================================================
+CLD2 (Compact Language Detector 2)
+================================================================================
+
+The language detector of lgate and its tables are rewritten in Rust from CLD2.
+
+  Copyright 2013 Google Inc. All Rights Reserved.
+  Copyright 2014 Google Inc. All Rights Reserved.
+  Repository: https://github.com/CLD2Owners/cld2
+
+CLD2 is licensed under the Apache License, Version 2.0, whose text is in the
+file LICENSE-APACHE next to this file. The source files under src/cld2/ in
+https://github.com/yoshihirosuzuki/lgate name the CLD2 files that each was
+rewritten from, with their notices.
+
+================================================================================
+Rust crates
+================================================================================
+
+The crates are listed under the license that each is used under, followed by
+the text of that license. cargo-about generated this part, and lists lgate
+itself too; the README of lgate describes its licenses.
+{{!-- Triple braces: this file is plain text, and double braces would escape
+      the values as HTML. --}}
+{{#each licenses}}
+
+--------------------------------------------------------------------------------
+{{{name}}} ({{{id}}})
+--------------------------------------------------------------------------------
+
+Used by:
+{{#each used_by}}
+- {{{crate.name}}} {{{crate.version}}}
+{{#if crate.authors}}
+  Authors: {{#each crate.authors}}{{{this}}}{{#unless @last}}; {{/unless}}{{/each}}
+{{/if}}
+{{#if crate.repository}}
+  Repository: {{{crate.repository}}}
+{{/if}}
+  Source: https://crates.io/crates/{{{crate.name}}}/{{{crate.version}}}
+{{/each}}
+
+{{{text}}}
+{{/each}}

@@ -1,0 +1,23 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[{*.rs,justfile}]
+indent_size = 4
+
+[*.{sh,toml,yml,yaml,json,json5,md}]
+indent_size = 2
+
+# Two spaces at the end of a line are a line break in Markdown.
+[*.md]
+trim_trailing_whitespace = false
+
+# Data in which a tab or a space at the end of a line may count.
+[*.tsv]
+indent_style = unset
+trim_trailing_whitespace = false

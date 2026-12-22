@@ -1,0 +1,32 @@
+name: 要望 (Feature request)
+description: 機能を足してほしい、動作を変えてほしい (Suggest a new feature or a change)
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form asks what problem you have and what you would like lgate to do.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 困っていること (What is the problem?)
+      description: どんな場面で、何ができずに困っているかを書いてください。
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 望む動作 (What would you like lgate to do?)
+      description: オプションや出力など、使う側から見た動作を書いてください。
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: 補足 (Anything else?)
+    validations:
+      required: false

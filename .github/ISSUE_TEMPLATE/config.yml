@@ -1,0 +1,6 @@
+blank_issues_enabled: true
+
+contact_links:
+  - name: 脆弱性の報告 (Security vulnerability)
+    url: https://github.com/yoshihirosuzuki/lgate/security/advisories/new
+    about: 公開の issue に書かず、このフォームから非公開で報告してください。Report it privately here, not in a public issue.

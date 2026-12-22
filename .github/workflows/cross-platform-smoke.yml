@@ -1,0 +1,49 @@
+# `cargo check` on the platforms that releases are built for, other than the
+# one on which ci.yml runs the tests. It finds code that does not compile on
+# one of them without the cost of building and testing there; verify.yml does
+# that before a release.
+#
+# `.github/workflows/actions.lock` pins every action to a commit. Run
+# `gh actions-lock` after changing any `uses:`.
+
+name: cross-platform-smoke
+
+# Only ci.yml calls this, so that its `ci-gate` job covers it. Do not add
+# `concurrency` here: see the comment on it in ci.yml.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  # Incremental compilation only adds files that no later run reuses.
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: check (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-22.04-arm
+          - windows-latest
+          - macos-latest
+          - macos-15-intel
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the Rust toolchain
+        shell: bash
+        run: bash .github/scripts/install-rust.sh
+
+      - uses: Swatinem/rust-cache@v2.9.3
+
+      - name: Check
+        run: cargo check --workspace --locked

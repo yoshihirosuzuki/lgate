@@ -1,0 +1,39 @@
+[workspace]
+members = ["cargo:."]
+
+# Settings of dist, which generates .github/workflows/release.yml from them.
+# Run `dist generate` after changing this file.
+[dist]
+cargo-dist-version = "0.34.0"
+ci = "github"
+hosting = "github"
+targets = [
+  "aarch64-apple-darwin",
+  "aarch64-unknown-linux-gnu",
+  "x86_64-apple-darwin",
+  "x86_64-unknown-linux-gnu",
+  "x86_64-pc-windows-msvc",
+]
+installers = ["shell", "powershell"]
+# Where the installers put the command.
+install-path = "CARGO_HOME"
+install-updater = false
+# Calls .github/workflows/publish-crates-io.yml.
+publish-jobs = ["./publish-crates-io"]
+# release-workflow-check.yml checks release.yml on pull requests instead.
+pr-run-mode = "skip"
+# Build only lgate, not the tools of the workspace.
+precise-builds = true
+# Added to the README, license and changelog files that dist puts in every
+# archive by itself. The steps of `github-build-setup` write it.
+include = ["target/THIRD-PARTY-LICENSES.txt"]
+# Relative to .github/workflows.
+github-build-setup = "../build-setup.yml"
+
+# The versions of the actions in release.yml. Keep the same version as the
+# other workflows use, and write it in full, as `gh actions-lock` does. After
+# changing one, run `dist generate` and then `gh actions-lock`.
+[dist.github-action-commits]
+"actions/checkout" = "v7.0.1"
+"actions/upload-artifact" = "v7.0.2"
+"actions/download-artifact" = "v8.0.2"
