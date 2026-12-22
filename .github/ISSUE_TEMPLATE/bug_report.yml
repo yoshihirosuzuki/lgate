@@ -39,7 +39,7 @@ body:
     id: version
     attributes:
       label: lgate のバージョン (lgate version)
-      description: リリースのバージョンか、ビルドしたコミット (`git rev-parse HEAD` の出力) を書いてください。
+      description: "`lgate --version` の出力を書いてください。リポジトリのソースからビルドしたときは、コミット (`git rev-parse HEAD` の出力) も書いてください。"
     validations:
       required: true
 

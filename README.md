@@ -1,29 +1,52 @@
 # lgate
 
 [![License: (MIT OR Apache-2.0) AND Apache-2.0](https://img.shields.io/badge/license-(MIT_OR_Apache--2.0)_AND_Apache--2.0-blue.svg)](#ライセンス)
+[![Latest release](https://img.shields.io/github/v/release/yoshihirosuzuki/lgate)](https://github.com/yoshihirosuzuki/lgate/releases/latest)
 [![CI](https://github.com/yoshihirosuzuki/lgate/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yoshihirosuzuki/lgate/actions/workflows/ci.yml)
 
-lgate is a Claude Code Stop hook that keeps Claude's replies in the languages you choose. When it finds a reply written in another language, it blocks the reply so that Claude rewrites it. Build it from source with Cargo. The rest of this README is in Japanese.
+lgate is a Claude Code Stop hook that keeps Claude's replies in the languages you choose. When it finds a reply written in another language, it blocks the reply so that Claude rewrites it. Install it with one of the commands below. The rest of this README is in Japanese.
 
 lgate は、Claude Code の応答を指定した言語に保つための Stop フックです。応答が指定した言語以外で書かれていると判定すると、応答をブロックし、Claude に書き直させます。
 
-## ビルド
+## インストール
 
-Rust 1.100 以降が必要です。macOS、Linux、Windows で、テストが通ることを確認しています。Claude Code に設定して動かすことは、macOS でのみ確認しています。
+macOS (arm64、x86_64)、Linux (arm64、x86_64)、Windows (x86_64) 用の実行ファイルがあります。どの環境でも、テストが通ることを確認しています。Claude Code に設定して動かすことは、macOS でのみ確認しています。
 
-リリースはまだありません。次の手順では、`main` の最新のコミットをビルドします。
+macOS と Linux では、次のコマンドを実行します。
 
 ```sh
-git clone https://github.com/yoshihirosuzuki/lgate.git
-cd lgate
-cargo build --release
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/yoshihirosuzuki/lgate/releases/download/v0.1.0/lgate-installer.sh | sh
 ```
 
-ビルドすると `target/release/lgate` (Windows では `target/release/lgate.exe`) ができます。
+Windows では、次のコマンドを実行します。
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/yoshihirosuzuki/lgate/releases/download/v0.1.0/lgate-installer.ps1 | iex"
+```
+
+実行ファイルは、ホームディレクトリの `.cargo/bin/lgate` (Windows では `.cargo\bin\lgate.exe`) に入ります。環境変数 `CARGO_HOME` を設定しているときは、そのディレクトリの `bin` に入ります。インストーラーは、このディレクトリを `PATH` に加えます。`lgate` を実行できないときは、ターミナルを開き直してください。
+
+[リリースのページ](https://github.com/yoshihirosuzuki/lgate/releases)から実行ファイルをダウンロードすることもできます。
+
+### Cargo でビルドする
+
+Rust 1.100 以降が必要です。[crates.io](https://crates.io/crates/lgate) からインストールするには、次のコマンドを実行します。
+
+```sh
+cargo install lgate@0.1.0 --locked
+```
+
+リポジトリのソースからビルドするには、次のコマンドを実行します。`target/release/lgate` (Windows では `target/release/lgate.exe`) ができます。このあとの例の `lgate` は、このファイルのパスに読み替えてください。
+
+```sh
+git clone --branch v0.1.0 https://github.com/yoshihirosuzuki/lgate.git
+cd lgate
+cargo build --release --locked
+```
 
 ## 設定
 
-応答の言語が日本語以外だと判定したときにブロックする設定の例です。次の内容をユーザー設定 (`~/.claude/settings.json`) に加え、`/path/to/lgate` は lgate の実行ファイルの絶対パスに書き換えてください。
+応答の言語が日本語以外だと判定したときにブロックする設定の例です。次の内容をユーザー設定 (`~/.claude/settings.json`) に加え、`/path/to/lgate` は、`/Users/alice/.cargo/bin/lgate` のような、lgate の実行ファイルの絶対パスに書き換えてください。
 
 ```json
 {
@@ -42,7 +65,7 @@ cargo build --release
 }
 ```
 
-`--lang` には、許可する言語を `ja` のような言語コードか、`Japanese` のような英語名で指定します。`--lang ja --lang en` のように複数指定すると、そのいずれかで書かれた応答を通します。指定できる言語は `./target/release/lgate --help` で確認できます。
+`--lang` には、許可する言語を `ja` のような言語コードか、`Japanese` のような英語名で指定します。`--lang ja --lang en` のように複数指定すると、そのいずれかで書かれた応答を通します。指定できる言語は `lgate --help` で確認できます。
 
 コードブロック、インラインコード、URL、`>` で始まる引用は、判定に含めません。指定した言語以外のまま残したい部分は、コードブロックに入れてください。
 
@@ -53,9 +76,9 @@ cargo build --release
 `lgate detect` は、渡した文章の言語コードを出力します。判定できないときは `und` を出力します。
 
 ```sh
-$ ./target/release/lgate detect これは日本語で書いた短い文章です。
+$ lgate detect これは日本語で書いた短い文章です。
 ja
-$ echo 'This is a short sentence written in English.' | ./target/release/lgate detect
+$ echo 'This is a short sentence written in English.' | lgate detect
 en
 ```
 

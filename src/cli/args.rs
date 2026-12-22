@@ -1,6 +1,6 @@
 //! Reads the arguments of the command into what to do: run as a
 //! Stop hook with `--lang`, tell the language of a text with `detect`, or
-//! print the help with `--help`.
+//! print the help with `--help` or the version with `--version`.
 
 use std::ffi::OsString;
 
@@ -13,8 +13,12 @@ const LANG: &str = "--lang";
 /// What the arguments ask the command to do.
 #[derive(Debug, PartialEq)]
 pub(super) enum Command {
-    /// Print the help to stdout.
+    /// Print the usage to stdout.
+    Usage,
+    /// Print the help, which is the usage and the languages, to stdout.
     Help,
+    /// Print the version to stdout.
+    Version,
     /// Tell the language of the text: these words joined with spaces, or the
     /// standard input when there are none.
     Detect(Vec<String>),
@@ -24,17 +28,22 @@ pub(super) enum Command {
 }
 
 /// Reads `args` (without the program name). `stdin_is_terminal` tells
-/// whether the standard input is a terminal: the hook then has no input to
-/// wait for, and the help is printed instead, as the Command Line Interface
-/// Guidelines (https://clig.dev/, Help) ask.
+/// whether the standard input is a terminal: nothing is piped in then, and
+/// waiting for an input would look like a hang. With no arguments, a person
+/// is trying the command out, and gets the usage; the hook, and `detect`
+/// without a text, are failures. This follows the Command Line Interface
+/// Guidelines (https://clig.dev/, Help). No arguments and no terminal is a
+/// hook set up without `--lang`, which is a failure too.
 pub(super) fn parse(args: &[OsString], stdin_is_terminal: bool) -> Result<Command, Failure> {
     let args = args
         .iter()
         .map(|arg| arg.to_str().ok_or(Failure::ArgsNotUtf8))
         .collect::<Result<Vec<_>, _>>()?;
     match args.as_slice() {
-        [DETECT, words @ ..] => parse_detect(words),
+        [] if stdin_is_terminal => Ok(Command::Usage),
+        [DETECT, words @ ..] => parse_detect(words, stdin_is_terminal),
         _ if args.iter().any(|arg| is_help(arg)) => Ok(Command::Help),
+        _ if args.iter().any(|arg| is_version(arg)) => Ok(Command::Version),
         _ => parse_hook(&args, stdin_is_terminal),
     }
 }
@@ -43,10 +52,14 @@ fn is_help(arg: &str) -> bool {
     arg == "--help" || arg == "-h"
 }
 
+fn is_version(arg: &str) -> bool {
+    arg == "--version" || arg == "-V"
+}
+
 /// The words after `detect` are the text. Before `--`, a word starting with
 /// `-` is an option: the help, or else a mistake. After `--`, every word is
 /// text, so a text can start with `-`.
-fn parse_detect(words: &[&str]) -> Result<Command, Failure> {
+fn parse_detect(words: &[&str], stdin_is_terminal: bool) -> Result<Command, Failure> {
     let (before, after) = match words.iter().position(|word| *word == "--") {
         Some(end) => (&words[..end], &words[end + 1..]),
         None => (words, &[][..]),
@@ -57,13 +70,15 @@ fn parse_detect(words: &[&str]) -> Result<Command, Failure> {
     if let Some(option) = before.iter().find(|word| word.starts_with('-')) {
         return Err(Failure::UnknownArgument((*option).to_owned()));
     }
-    Ok(Command::Detect(
-        before
-            .iter()
-            .chain(after)
-            .map(|word| (*word).to_owned())
-            .collect(),
-    ))
+    let text: Vec<String> = before
+        .iter()
+        .chain(after)
+        .map(|word| (*word).to_owned())
+        .collect();
+    if text.is_empty() && stdin_is_terminal {
+        return Err(Failure::NoText);
+    }
+    Ok(Command::Detect(text))
 }
 
 fn parse_hook(args: &[&str], stdin_is_terminal: bool) -> Result<Command, Failure> {
@@ -147,6 +162,29 @@ mod tests {
     }
 
     #[test]
+    fn version_is_asked_with_version_or_v_anywhere_but_after_detect() {
+        for args in [
+            &["--version"][..],
+            &["-V"],
+            &["--lang", "ja", "--version"],
+            &["--hook", "-V"],
+        ] {
+            assert_eq!(parsed(args).unwrap(), Command::Version, "{args:?}");
+        }
+        assert_eq!(
+            parsed(&["detect", "--", "--version", "-V"]).unwrap(),
+            Command::Detect(vec!["--version".into(), "-V".into()])
+        );
+    }
+
+    #[test]
+    fn help_goes_before_version() {
+        for args in [["--version", "--help"], ["-h", "-V"]] {
+            assert_eq!(parsed(&args).unwrap(), Command::Help, "{args:?}");
+        }
+    }
+
+    #[test]
     fn mistaken_arguments_are_failures() {
         for args in [
             &[][..],
@@ -157,6 +195,9 @@ mod tests {
             &["これは日本語です。"],
             &["detect", "--lang", "ja"],
             &["detect", "a", "-"],
+            &["detect", "--version"],
+            &["detect", "-V"],
+            &["-v"],
         ] {
             assert!(parsed(args).is_err(), "{args:?}");
         }
@@ -166,6 +207,26 @@ mod tests {
     fn the_hook_with_a_terminal_for_its_input_is_a_failure() {
         let args = vec![OsString::from("--lang"), OsString::from("ja")];
         assert!(matches!(parse(&args, true), Err(Failure::StdinIsTerminal)));
-        assert!(matches!(parse(&[], true), Err(Failure::StdinIsTerminal)));
+    }
+
+    #[test]
+    fn detect_in_a_terminal_needs_a_text_in_the_arguments() {
+        let parsed = |args: &[&str]| {
+            let args: Vec<OsString> = args.iter().map(OsString::from).collect();
+            parse(&args, true)
+        };
+        assert!(matches!(parsed(&["detect"]), Err(Failure::NoText)));
+        assert!(matches!(parsed(&["detect", "--"]), Err(Failure::NoText)));
+        assert_eq!(
+            parsed(&["detect", "a"]).unwrap(),
+            Command::Detect(vec!["a".into()])
+        );
+        assert_eq!(parsed(&["detect", "-h"]).unwrap(), Command::Help);
+    }
+
+    #[test]
+    fn no_arguments_give_the_usage_in_a_terminal_and_are_a_failure_elsewhere() {
+        assert_eq!(parse(&[], true).unwrap(), Command::Usage);
+        assert!(matches!(parse(&[], false), Err(Failure::NoLang)));
     }
 }
