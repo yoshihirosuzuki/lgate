@@ -13,7 +13,7 @@ const LANG: &str = "--lang";
 /// What the arguments ask the command to do.
 #[derive(Debug, PartialEq)]
 pub(super) enum Command {
-    /// Print the usage to stdout.
+    /// Print the version and the usage to stdout.
     Usage,
     /// Print the help, which is the usage and the languages, to stdout.
     Help,

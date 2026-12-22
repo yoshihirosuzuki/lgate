@@ -20,6 +20,8 @@ use args::Command;
 use language_name::{UNDETERMINED, language_names, primary_language_subtag};
 use reason::block_reason;
 
+const NAME_AND_VERSION: &str = concat!("lgate ", env!("CARGO_PKG_VERSION"));
+
 const ABOUT: &str =
     "Claude Code の応答を、指定した言語に保つ Stop フック。文章の言語を調べることもできる。";
 
@@ -154,7 +156,7 @@ fn read_text(stdin: &mut dyn Read) -> Result<String, Failure> {
 }
 
 fn print_usage(stdout: &mut dyn Write) -> Result<(), Failure> {
-    writeln!(stdout, "{ABOUT}\n\n{USAGE}").map_err(Failure::Write)
+    writeln!(stdout, "{NAME_AND_VERSION}\n{ABOUT}\n\n{USAGE}").map_err(Failure::Write)
 }
 
 /// Writes the usage and, for `--lang`, every name of a language with its
@@ -170,7 +172,7 @@ fn print_help(stdout: &mut dyn Write) -> Result<(), Failure> {
 }
 
 fn print_version(stdout: &mut dyn Write) -> Result<(), Failure> {
-    writeln!(stdout, "lgate {}", env!("CARGO_PKG_VERSION")).map_err(Failure::Write)
+    writeln!(stdout, "{NAME_AND_VERSION}").map_err(Failure::Write)
 }
 
 fn print_language(text: &str, stdout: &mut dyn Write) -> Result<(), Failure> {
@@ -686,12 +688,14 @@ mod tests {
     // The same guidelines: a command that needs arguments and is run with
     // none shows a concise help.
     #[test]
-    fn no_arguments_in_a_terminal_print_the_usage_without_the_languages_and_exit_with_0() {
+    fn no_arguments_in_a_terminal_print_the_version_and_the_usage_and_exit_with_0() {
         let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
         let code = run(&args(&[]), true, &mut &b""[..], &mut stdout, &mut stderr);
         assert_eq!((code, stderr.as_slice()), (0, &b""[..]));
         let stdout = String::from_utf8(stdout).unwrap();
+        assert!(stdout.starts_with(&format!("lgate {}\n", env!("CARGO_PKG_VERSION"))));
         assert!(stdout.contains("lgate --lang") && stdout.contains("lgate --help"));
+        // The languages are only in the help.
         assert!(!stdout.contains("Japanese"));
     }
 
