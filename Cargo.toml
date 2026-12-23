@@ -14,12 +14,12 @@ version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true
-description = "Claude Code Stop hook that keeps Claude's replies in the languages you choose"
+description = "Claude Code Stop hook that keeps Claude's replies in the languages you choose and asks Claude to rewrite a response in the wrong language. Similar to claude-code-japanese-guard, but you choose the languages. Also a language detection CLI, similar in purpose to the whatlang library. Claude Code の応答が英語に切り替わったら、日本語など指定した言語で書き直させるフックです。"
 # The code under src/cld2/ is rewritten from CLD2 and stays under Apache-2.0
 # (src/cld2/LICENSE); the rest is MIT OR Apache-2.0.
 license = "(MIT OR Apache-2.0) AND Apache-2.0"
-keywords = ["claude-code", "hook", "language-detection", "cld2"]
-categories = ["command-line-utilities", "text-processing"]
+keywords = ["claude", "claude-code", "hook", "language-detection", "cld2"]
+categories = ["command-line-utilities", "development-tools", "text-processing"]
 # Files for developing in the repository, which building from the published
 # crate does not use. Check with `cargo package --list`.
 exclude = [
