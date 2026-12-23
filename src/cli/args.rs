@@ -3,12 +3,14 @@
 //! print the help with `--help` or the version with `--version`.
 
 use std::ffi::OsString;
+use std::path::PathBuf;
 
 use super::Failure;
 use super::language_name::find_language;
 
 const DETECT: &str = "detect";
 const LANG: &str = "--lang";
+const DEBUG: &str = "--debug";
 
 /// What the arguments ask the command to do.
 #[derive(Debug, PartialEq)]
@@ -22,9 +24,14 @@ pub(super) enum Command {
     /// Tell the language of the text: these words joined with spaces, or the
     /// standard input when there are none.
     Detect(Vec<String>),
-    /// Run as a Stop hook that lets through a reply in one of these
-    /// languages (names lgate gives languages, at least one, each once).
-    Hook(Vec<&'static str>),
+    /// Run as a Stop hook.
+    Hook {
+        /// The languages of the replies to let through (names lgate gives
+        /// languages, at least one, each once).
+        languages: Vec<&'static str>,
+        /// The file to add the log to, which puts the hook in debug mode.
+        debug_log: Option<PathBuf>,
+    },
 }
 
 /// Reads `args` (without the program name). `stdin_is_terminal` tells
@@ -83,19 +90,32 @@ fn parse_detect(words: &[&str], stdin_is_terminal: bool) -> Result<Command, Fail
 
 fn parse_hook(args: &[&str], stdin_is_terminal: bool) -> Result<Command, Failure> {
     let mut languages = Vec::new();
-    let mut args = args.iter();
+    let mut debug_log = None;
+    let mut args = args.iter().copied();
     while let Some(arg) = args.next() {
-        let name = if *arg == LANG {
-            *args.next().ok_or(Failure::NoLanguageAfterLang)?
-        } else if let Some(name) = arg.strip_prefix("--lang=") {
-            name
-        } else {
-            return Err(Failure::UnknownArgument((*arg).to_owned()));
+        let (option, value) = match arg.split_once('=') {
+            Some((option, value)) => (option, Some(value)),
+            None => (arg, None),
         };
-        let language =
-            find_language(name).ok_or_else(|| Failure::UnknownLanguage(name.to_owned()))?;
-        if !languages.contains(&language) {
-            languages.push(language);
+        match option {
+            LANG => {
+                let name = value
+                    .or_else(|| args.next())
+                    .ok_or(Failure::NoLanguageAfterLang)?;
+                let language =
+                    find_language(name).ok_or_else(|| Failure::UnknownLanguage(name.to_owned()))?;
+                if !languages.contains(&language) {
+                    languages.push(language);
+                }
+            }
+            DEBUG => {
+                let file = value
+                    .or_else(|| args.next())
+                    .filter(|file| !file.is_empty())
+                    .ok_or(Failure::NoFileAfterDebug)?;
+                debug_log = Some(PathBuf::from(file));
+            }
+            _ => return Err(Failure::UnknownArgument(arg.to_owned())),
         }
     }
     if stdin_is_terminal {
@@ -104,7 +124,10 @@ fn parse_hook(args: &[&str], stdin_is_terminal: bool) -> Result<Command, Failure
     if languages.is_empty() {
         return Err(Failure::NoLang);
     }
-    Ok(Command::Hook(languages))
+    Ok(Command::Hook {
+        languages,
+        debug_log,
+    })
 }
 
 #[cfg(test)]
@@ -123,8 +146,50 @@ mod tests {
     fn lang_gives_the_languages_to_check_by_name_or_english_name() {
         assert_eq!(
             parsed(&["--lang", "ja", "--lang=English", "--lang", "JA"]).unwrap(),
-            Command::Hook(vec!["ja", "en"])
+            Command::Hook {
+                languages: vec!["ja", "en"],
+                debug_log: None,
+            }
         );
+    }
+
+    #[test]
+    fn debug_gives_the_file_of_the_log_and_the_last_one_counts() {
+        for (args, file) in [
+            (&["--lang", "ja", "--debug", "a.jsonl"][..], "a.jsonl"),
+            (&["--debug=a=b.jsonl", "--lang", "ja"], "a=b.jsonl"),
+            (
+                &["--debug", "a.jsonl", "--lang=ja", "--debug=b.jsonl"],
+                "b.jsonl",
+            ),
+        ] {
+            assert_eq!(
+                parsed(args).unwrap(),
+                Command::Hook {
+                    languages: vec!["ja"],
+                    debug_log: Some(file.into()),
+                },
+                "{args:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn debug_with_no_file_is_a_failure() {
+        for args in [
+            &["--lang", "ja", "--debug"][..],
+            &["--lang", "ja", "--debug="],
+            &["--lang", "ja", "--debug", ""],
+        ] {
+            assert!(
+                matches!(parsed(args), Err(Failure::NoFileAfterDebug)),
+                "{args:?}"
+            );
+        }
+        assert!(matches!(
+            parsed(&["--debug", "a.jsonl"]),
+            Err(Failure::NoLang)
+        ));
     }
 
     #[test]
@@ -197,6 +262,7 @@ mod tests {
             &["detect", "a", "-"],
             &["detect", "--version"],
             &["detect", "-V"],
+            &["detect", "--debug", "a.jsonl"],
             &["-v"],
         ] {
             assert!(parsed(args).is_err(), "{args:?}");

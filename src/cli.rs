@@ -4,6 +4,7 @@
 //! `tests/cli.rs`, check the forms, outputs and exit codes.
 
 mod args;
+mod debug;
 mod english_names;
 mod language_name;
 mod reason;
@@ -11,8 +12,11 @@ mod reason;
 use std::ffi::OsString;
 use std::fmt;
 use std::io::{self, Read, Write};
+use std::path::Path;
+use std::time::Instant;
 
-use serde_json::{Value, json};
+use jiff::Timestamp;
+use serde_json::{Map, Value, json};
 
 use crate::cld2::detect_language;
 use crate::text::text_to_judge;
@@ -27,9 +31,11 @@ const ABOUT: &str =
 
 const USAGE: &str = "\
 使い方:
-  lgate --lang <言語> [--lang <言語> ...]
+  lgate --lang <言語> [--lang <言語> ...] [--debug <ファイル>]
       Claude Code の Stop フックとして動く。フックの入力を標準入力で受け、
       応答の言語を判定でき、それが指定したどの言語でもないときにブロックする。
+      --debug を付けると、判定の結果をファイルに書き足し、エラーの理由と
+      判定しなかった理由を Claude Code の画面に出す。
   lgate detect [文章 ...]
       文章 (引数を空白でつないだもの。引数が無ければ標準入力) の言語コードを出力する。
       判定できないときは und を出力する。
@@ -40,8 +46,10 @@ const USAGE: &str = "\
 
 /// Runs the command with `args` (without the program name) and gives its
 /// exit code: 0 when it answers, and 1 when it cannot (the arguments are
-/// mistaken, its input cannot be read, or its output cannot be written).
-/// `stdin_is_terminal` tells whether the standard input is a terminal.
+/// mistaken, its input cannot be read, or its output cannot be written). In
+/// debug mode, an input that cannot be read is an answer too, given on the
+/// screen of Claude Code. `stdin_is_terminal` tells whether the standard
+/// input is a terminal.
 ///
 /// It never exits with 2, with which a Stop hook blocks: when the hook
 /// cannot judge a reply, the reply goes through.
@@ -60,7 +68,10 @@ pub fn run(
             read_text(stdin).and_then(|text| print_language(&text, stdout))
         }
         Command::Detect(words) => print_language(&words.join(" "), stdout),
-        Command::Hook(languages) => run_hook(&languages, stdin, stdout),
+        Command::Hook {
+            languages,
+            debug_log,
+        } => run_hook(&languages, debug_log.as_deref(), stdin, stdout),
     });
     match result {
         Ok(()) => 0,
@@ -83,6 +94,7 @@ enum Failure {
     NoLanguageAfterLang,
     UnknownLanguage(String),
     NoLang,
+    NoFileAfterDebug,
     StdinIsTerminal,
     NoText,
     InputNotUtf8,
@@ -102,6 +114,7 @@ impl Failure {
             Failure::UnknownArgument(_)
                 | Failure::NoLanguageAfterLang
                 | Failure::NoLang
+                | Failure::NoFileAfterDebug
                 | Failure::StdinIsTerminal
                 | Failure::NoText
         )
@@ -120,6 +133,9 @@ impl fmt::Display for Failure {
                 "知らない言語コードか英語名です: {name} (指定できる言語は lgate --help で確認できます)"
             ),
             Failure::NoLang => write!(f, "許可する言語を --lang で指定してください"),
+            Failure::NoFileAfterDebug => {
+                write!(f, "--debug のあとにログのファイルがありません")
+            }
             Failure::StdinIsTerminal => write!(
                 f,
                 "フックの入力を標準入力で渡してください。文章の言語を調べるときは lgate detect を使います"
@@ -185,68 +201,144 @@ fn language_name(text: &str) -> &'static str {
 
 /// Reads the input of a Stop hook and writes a block when the reply is to be
 /// blocked for not being in one of `languages`.
+///
+/// With `debug_log`, the hook is in debug mode: it adds an entry to that file,
+/// and a mistaken input or a turn it does not judge is told on the screen of
+/// Claude Code, for which the hook must exit with 0. A log that cannot be
+/// written is told there too, and does not change the verdict.
 fn run_hook(
     languages: &[&str],
+    debug_log: Option<&Path>,
     stdin: &mut dyn Read,
     stdout: &mut dyn Write,
 ) -> Result<(), Failure> {
-    let input = parse_hook_input(&read_input(stdin)?)?;
-    match language_to_block(&input, languages) {
-        Some(name) => write_block(name, languages, stdout),
-        None => Ok(()),
-    }
+    let time = Timestamp::now();
+    let started = Instant::now();
+    let (input, verdict) = match read_hook_input(stdin) {
+        Ok(input) => {
+            let verdict = judge(&input, languages);
+            (input, verdict)
+        }
+        Err(failure) => (Value::Null, Err(failure)),
+    };
+    let Some(log) = debug_log else {
+        return write_hook_output(Some(&verdict?), languages, None, stdout);
+    };
+    let entry = debug::log_entry(time, started.elapsed(), &input, languages, &verdict);
+    let message = debug::screen_message(&verdict, log, debug::append(log, &entry));
+    write_hook_output(verdict.as_ref().ok(), languages, message, stdout)
 }
 
-/// What the input of a Stop hook gives the hook to judge.
-enum HookInput {
+fn read_hook_input(stdin: &mut dyn Read) -> Result<Value, Failure> {
+    serde_json::from_slice(&read_input(stdin)?).map_err(Failure::HookInputNotJson)
+}
+
+/// What the hook decides on a turn. Only a blocked reply does not go through.
+enum Verdict {
+    NotJudged(NotJudged),
+    /// The language of the reply cannot be told.
+    Undetermined {
+        judged_bytes: usize,
+    },
+    Allowed {
+        language: &'static str,
+        judged_bytes: usize,
+    },
+    Blocked {
+        language: &'static str,
+        judged_bytes: usize,
+    },
+}
+
+/// Why the hook lets a turn through without judging its language.
+enum NotJudged {
     /// The turn ended with no reply.
     NoReply,
     /// A stop hook has already made the turn go on (`stop_hook_active`).
     AfterStopHook,
-    /// The reply to judge (`last_assistant_message`).
-    Reply(String),
 }
 
-/// Reads the input of a Stop hook. Claude Code leaves
+impl fmt::Display for NotJudged {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            NotJudged::NoReply => write!(
+                f,
+                "応答の本文がないターンです (last_assistant_message がないか null です)"
+            ),
+            NotJudged::AfterStopHook => write!(
+                f,
+                "Stop フックによって続いたターンです (stop_hook_active が true です)"
+            ),
+        }
+    }
+}
+
+/// Judges the reply in the input of a Stop hook. Claude Code leaves
 /// `last_assistant_message` out of a turn with no reply, so its absence is
 /// not a failure by itself. An input without `stop_hook_active` either is
-/// not taken for one of a Stop hook, and is a failure. A `stop_hook_active`
-/// that is absent or not a boolean counts as `false`, so that replies are
-/// still judged should Claude Code change it. A rewritten reply can then be
-/// blocked again, up to the cap Claude Code puts on the continuations in a
-/// row with no tool call in between.
-fn parse_hook_input(input: &[u8]) -> Result<HookInput, Failure> {
-    let input: Value = serde_json::from_slice(input).map_err(Failure::HookInputNotJson)?;
+/// not taken for one of a Stop hook, and is a failure.
+///
+/// A reply is not judged once a stop hook has made the turn go on, so as not
+/// to keep blocking on a condition that may never resolve (the Claude Code
+/// hooks document, Stop input). A `stop_hook_active` that is absent or not a
+/// boolean counts as `false`, so that replies are still judged should Claude
+/// Code change it. A rewritten reply can then be blocked again, up to the cap
+/// Claude Code puts on the continuations in a row with no tool call in
+/// between.
+fn judge(input: &Value, languages: &[&str]) -> Result<Verdict, Failure> {
     let stop_hook_active = input.get("stop_hook_active");
     match input.get("last_assistant_message") {
         None if stop_hook_active.is_none() => Err(Failure::NotStopHookInput),
-        None | Some(Value::Null) => Ok(HookInput::NoReply),
+        None | Some(Value::Null) => Ok(Verdict::NotJudged(NotJudged::NoReply)),
         Some(Value::String(_)) if stop_hook_active == Some(&Value::Bool(true)) => {
-            Ok(HookInput::AfterStopHook)
+            Ok(Verdict::NotJudged(NotJudged::AfterStopHook))
         }
-        Some(Value::String(reply)) => Ok(HookInput::Reply(reply.clone())),
+        Some(Value::String(reply)) => Ok(judge_reply(reply, languages)),
         Some(_) => Err(Failure::ReplyNotString),
     }
 }
 
-/// The language to block the reply for, or `None` to let it through. A
-/// reply is blocked only when its language is known and is none of
-/// `languages`, and never once a stop hook has made the turn go on, so as
-/// not to keep blocking on a condition that may never resolve (the Claude
-/// Code hooks document, Stop input).
-fn language_to_block(input: &HookInput, languages: &[&str]) -> Option<&'static str> {
-    match input {
-        HookInput::NoReply | HookInput::AfterStopHook => None,
-        HookInput::Reply(reply) => {
-            let name = language_name(reply);
-            (name != UNDETERMINED && !languages.contains(&name)).then_some(name)
-        }
+/// A reply is blocked only when its language is known and is none of
+/// `languages`.
+fn judge_reply(reply: &str, languages: &[&str]) -> Verdict {
+    let text = text_to_judge(reply);
+    let judged_bytes = text.len();
+    match detect_language(&text).map(primary_language_subtag) {
+        None => Verdict::Undetermined { judged_bytes },
+        Some(language) if languages.contains(&language) => Verdict::Allowed {
+            language,
+            judged_bytes,
+        },
+        Some(language) => Verdict::Blocked {
+            language,
+            judged_bytes,
+        },
     }
 }
 
-fn write_block(name: &str, languages: &[&str], stdout: &mut dyn Write) -> Result<(), Failure> {
-    let block = json!({ "decision": "block", "reason": block_reason(name, languages) });
-    writeln!(stdout, "{block}").map_err(Failure::Write)
+/// Writes the JSON output of the hook: the block of a blocked reply, and
+/// `message` to show to the user. Writes nothing when there is neither.
+fn write_hook_output(
+    verdict: Option<&Verdict>,
+    languages: &[&str],
+    message: Option<String>,
+    stdout: &mut dyn Write,
+) -> Result<(), Failure> {
+    let mut output = Map::new();
+    if let Some(Verdict::Blocked { language, .. }) = verdict {
+        output.insert("decision".to_owned(), json!("block"));
+        output.insert(
+            "reason".to_owned(),
+            json!(block_reason(language, languages)),
+        );
+    }
+    if let Some(message) = message {
+        output.insert("systemMessage".to_owned(), json!(message));
+    }
+    if output.is_empty() {
+        return Ok(());
+    }
+    writeln!(stdout, "{}", Value::Object(output)).map_err(Failure::Write)
 }
 
 #[cfg(test)]
@@ -574,6 +666,43 @@ mod tests {
         );
         assert_eq!(code, 1);
         assert_ne!(stderr, b"");
+    }
+
+    /// Arguments for the debug mode with a log that can never be written, for
+    /// its parent is a file, so that the test leaves no file.
+    fn debug_args() -> Vec<OsString> {
+        let log = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml/lgate.jsonl");
+        args(&["--lang", "ja", "--debug", log])
+    }
+
+    #[test]
+    fn in_debug_mode_an_input_that_cannot_be_read_is_told_on_the_screen() {
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        let code = run(&debug_args(), false, &mut Broken, &mut stdout, &mut stderr);
+        assert_eq!((code, stderr.as_slice()), (0, &b""[..]));
+        let output: Value = serde_json::from_slice(&stdout).unwrap();
+        let message = output["systemMessage"].as_str().unwrap();
+        assert!(
+            message.contains("標準入力を読めません: broken"),
+            "{message}"
+        );
+    }
+
+    // The screen of Claude Code is reached through stdout.
+    #[test]
+    fn in_debug_mode_too_an_output_that_cannot_be_written_exits_with_1() {
+        let mut stderr = Vec::new();
+        let input = hook_input(false, ENGLISH);
+        let code = run(
+            &debug_args(),
+            false,
+            &mut &input[..],
+            &mut Broken,
+            &mut stderr,
+        );
+        assert_eq!(code, 1);
+        let stderr = String::from_utf8(stderr).unwrap();
+        assert!(stderr.contains("標準出力に書けません: broken"), "{stderr}");
     }
 
     // With stderr broken too, the failure can be told only by the exit code.
