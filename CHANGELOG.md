@@ -13,6 +13,7 @@ lgate の主な変更を記録します。形式は [Keep a Changelog 1.1.0](htt
 ### 変更
 
 - フックの入力に真偽値の `stop_hook_active` がないときも、応答があれば、エラーにせずに言語を判定する
+- フックの入力に `last_assistant_message` があり、その値が文字列でも `null` でもないときは、`stop_hook_active` が `true` でもエラーにする
 
 ### 修正
 
