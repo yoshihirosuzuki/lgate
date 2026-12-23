@@ -66,7 +66,7 @@ cargo test -p cld2-tablegen -- --ignored
 
 ### 1. バージョンを決めて `main` に入れる
 
-次の変更を PR で `main` に入れます。バージョンの決め方は、README の「[バージョンと互換性](README.md#バージョンと互換性)」に従います。
+次の変更を PR で `main` に入れます。
 
 - `Cargo.toml` の `version` をリリースするバージョンにし、`cargo check` を実行して `Cargo.lock` も更新する
 - `CHANGELOG.md` の「Unreleased」の見出しは残し、その内容を、`## [0.1.0] - 2027-01-31` のようにバージョンと日付を書いた新しい見出しの下に移す

@@ -8,6 +8,45 @@ lgate is a Claude Code Stop hook that keeps Claude's replies in the languages yo
 
 lgate は、Claude Code の応答を指定した言語に保つための Stop フックです。応答が指定した言語以外で書かれていると判定すると、応答をブロックし、Claude に書き直させます。
 
+## なぜ使うか
+
+CLAUDE.md で応答の言語を指定しても、Claude はほかの言語で応答することがあります。そのたびに言い直しを頼むのは手間です。
+
+lgate は Stop フックなので、CLAUDE.md の指示と違って、Claude が応答を終えるたびに必ず実行されます。指定した言語以外と判定した応答があれば、言い直しを頼まなくても、lgate が Claude に書き直しを求めます。
+
+## 仕組み
+
+言語の判定には、言語判定ライブラリ [CLD2](https://github.com/CLD2Owners/cld2) を Rust に移植したものを使います。判定は手元で完結し、応答の内容をどこにも送りません。
+
+lgate は 1 つの実行ファイルだけで動き、Python や Node.js などのランタイムを必要としません。フックの設定に絶対パスで書けば、どのディレクトリで Claude Code を起動しても同じ lgate が動きます。
+
+`lgate detect` で、文章の言語コードを調べられます。使い方は `lgate --help` で確認できます。
+
+## ほかの方法との比較
+
+lgate と、ほかの 6 つの方法 (Stop フック 1 つ、言語判定ライブラリ 5 つ) を比べました。ライブラリは、それぞれを組み込んだ小さな Stop フックを作り、lgate と同じく、コードブロックなどを除いた文章を渡しました。
+
+Claude が実際に書いた応答 200 件 (日本語 195 件、英語 5 件) を、日本語だけを許可して判定させました。lgate は日本語の応答を 1 件もブロックせず、英語の応答はすべてブロックしました。ほかの方法で違ったのは、franc が日本語の応答を 1 件ブロックしたことだけです。この 200 件は、作者の会話の記録から選んだもので、公開していません。Claude の応答全般を代表するものでもありません。
+
+フックの実行にかかる時間は lgate がいちばん短く、1 回あたり 1.2 ms でした。次の表は、フックが起動してから終わるまでの時間の中央値です (Apple M4 の Mac)。言語判定ライブラリを使うフックの時間には、モデルの読み込みも含まれます。
+
+| 方法 | 版 | 実装の言語 | 1 回の実行にかかる時間 |
+|---|---|---|---|
+| lgate | 0.1.0 | Rust | 1.2 ms |
+| [lingua-go](https://github.com/pemistahl/lingua-go) | 1.4.0 | Go | 2.5 ms |
+| [lingua-rs](https://github.com/pemistahl/lingua-rs) | 1.8.0 | Rust | 7.3 ms |
+| [minorun365/claude-code-japanese-guard](https://github.com/minorun365/claude-code-japanese-guard) | コミット 3e7531b | Python | 18 ms |
+| [franc](https://github.com/wooorm/franc) | 6.2.0 | JavaScript | 33 ms |
+| [fastText](https://github.com/facebookresearch/fastText) | 0.9.2 (lid.176.bin) | C++ | 43 ms |
+| [langid.py](https://github.com/saffsd/langid.py) | 1.1.6 | Python | 630 ms |
+
+## 限界
+
+- 1〜2 語の英語の応答の一部は、言語を判定できずに通します (`Done.` や `Tests passed.` など)。
+- 日本語の語句を引用した英語の応答を、日本語と判定して通すことがあります (`I rewrote the section 「インストール」.` など)。
+- lgate はユーザーのプロンプトを読みません。ユーザーが英語での応答を頼んでも、日本語だけを許可していれば、英語の応答はブロックします。
+- コードブロックの中は判定しないので、そこに書かれた文章は、指定した言語以外でも通します。
+
 ## インストール
 
 macOS (arm64、x86_64)、Linux (arm64、x86_64)、Windows (x86_64) 用の実行ファイルがあります。どの環境でも、テストが通ることを確認しています。Claude Code に設定して動かすことは、macOS でのみ確認しています。
@@ -70,36 +109,6 @@ cargo build --release --locked
 コードブロック、インラインコード、URL、`>` で始まる引用は、判定に含めません。指定した言語以外のまま残したい部分は、コードブロックに入れてください。
 
 応答の言語を判定できないときは、ブロックしません。また、Stop フックがブロックしたあとに Claude が書き直した応答は、ブロックを繰り返さないように、判定せずに通します。
-
-## 文章の言語を調べる
-
-`lgate detect` は、渡した文章の言語コードを出力します。判定できないときは `und` を出力します。
-
-```sh
-$ lgate detect これは日本語で書いた短い文章です。
-ja
-$ echo 'This is a short sentence written in English.' | lgate detect
-en
-```
-
-## バージョンと互換性
-
-バージョン番号は [Semantic Versioning 2.0.0](https://semver.org/lang/ja/spec/v2.0.0.html) に従います。互換性を保つのは、次のものです。
-
-- コマンドのオプション
-- `--lang` に指定できる言語
-- 標準入力で受け取る形
-- `lgate detect` の出力の形
-- フックが出力する JSON の形
-- 終了コード
-
-次のものは、互換性を保つ対象に含めません。
-
-- どの言語と判定するか
-- 書き直しを頼む文と、エラーの文面
-- Rust のライブラリとしての関数
-
-1.0.0 より前は、互換性を壊す変更をしたときにマイナーバージョンを上げます。バージョンごとの変更は [CHANGELOG.md](CHANGELOG.md) にあります。
 
 ## 質問と貢献
 
