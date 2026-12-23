@@ -88,8 +88,8 @@ enum Failure {
     InputNotUtf8,
     Read(io::Error),
     HookInputNotJson(serde_json::Error),
-    NoStopHookActive,
-    NoReply,
+    NotStopHookInput,
+    ReplyNotString,
     Write(io::Error),
 }
 
@@ -131,15 +131,14 @@ impl fmt::Display for Failure {
             Failure::HookInputNotJson(error) => {
                 write!(f, "フックの入力を JSON として読めません: {error}")
             }
-            Failure::NoStopHookActive => {
-                write!(f, "フックの入力に、真偽値の stop_hook_active がありません")
-            }
-            Failure::NoReply => {
-                write!(
-                    f,
-                    "フックの入力に、文字列の last_assistant_message がありません"
-                )
-            }
+            Failure::NotStopHookInput => write!(
+                f,
+                "フックの入力に、last_assistant_message も stop_hook_active もありません"
+            ),
+            Failure::ReplyNotString => write!(
+                f,
+                "フックの入力の last_assistant_message が文字列ではありません"
+            ),
             Failure::Write(error) => write!(f, "標準出力に書けません: {error}"),
         }
     }
@@ -200,30 +199,34 @@ fn run_hook(
 
 /// What the input of a Stop hook gives the hook to judge.
 enum HookInput {
+    /// The turn ended with no reply.
+    NoReply,
     /// A stop hook has already made the turn go on (`stop_hook_active`).
     AfterStopHook,
     /// The reply to judge (`last_assistant_message`).
     Reply(String),
 }
 
-/// Reads the input of a Stop hook. `stop_hook_active` is looked at first, so
-/// that no reply is needed once a stop hook has made the turn go on. An input
-/// without a boolean `stop_hook_active` is a failure, not a reply to judge:
-/// judging could block a reply a stop hook has already made go on.
+/// Reads the input of a Stop hook. Claude Code leaves
+/// `last_assistant_message` out of a turn with no reply, so its absence is
+/// not a failure by itself. An input without `stop_hook_active` either is
+/// not taken for one of a Stop hook, and is a failure. A `stop_hook_active`
+/// that is absent or not a boolean counts as `false`, so that replies are
+/// still judged should Claude Code change it. A rewritten reply can then be
+/// blocked again, up to the cap Claude Code puts on the continuations in a
+/// row with no tool call in between.
 fn parse_hook_input(input: &[u8]) -> Result<HookInput, Failure> {
     let input: Value = serde_json::from_slice(input).map_err(Failure::HookInputNotJson)?;
-    let after_stop_hook = input
-        .get("stop_hook_active")
-        .and_then(Value::as_bool)
-        .ok_or(Failure::NoStopHookActive)?;
-    if after_stop_hook {
-        return Ok(HookInput::AfterStopHook);
+    let stop_hook_active = input.get("stop_hook_active");
+    match input.get("last_assistant_message") {
+        None if stop_hook_active.is_none() => Err(Failure::NotStopHookInput),
+        None | Some(Value::Null) => Ok(HookInput::NoReply),
+        Some(Value::String(_)) if stop_hook_active == Some(&Value::Bool(true)) => {
+            Ok(HookInput::AfterStopHook)
+        }
+        Some(Value::String(reply)) => Ok(HookInput::Reply(reply.clone())),
+        Some(_) => Err(Failure::ReplyNotString),
     }
-    input
-        .get("last_assistant_message")
-        .and_then(Value::as_str)
-        .map(|reply| HookInput::Reply(reply.to_owned()))
-        .ok_or(Failure::NoReply)
 }
 
 /// The language to block the reply for, or `None` to let it through. A
@@ -233,7 +236,7 @@ fn parse_hook_input(input: &[u8]) -> Result<HookInput, Failure> {
 /// Code hooks document, Stop input).
 fn language_to_block(input: &HookInput, languages: &[&str]) -> Option<&'static str> {
     match input {
-        HookInput::AfterStopHook => None,
+        HookInput::NoReply | HookInput::AfterStopHook => None,
         HookInput::Reply(reply) => {
             let name = language_name(reply);
             (name != UNDETERMINED && !languages.contains(&name)).then_some(name)
@@ -399,12 +402,50 @@ mod tests {
         assert_ne!(outcome.stderr, "");
     }
 
+    // Claude Code 2.1.356 leaves `last_assistant_message` out when the turn
+    // ends with a structured output alone (`claude -p --json-schema`).
     #[test]
-    fn a_hook_input_with_no_last_assistant_message_exits_with_1() {
-        let input = json!({"stop_hook_active": false}).to_string();
+    fn the_hook_lets_a_turn_with_no_reply_through() {
+        for active in [json!(false), json!(true), json!("true"), Value::Null] {
+            for input in [
+                json!({ "stop_hook_active": active }),
+                json!({ "stop_hook_active": active, "last_assistant_message": null }),
+            ] {
+                let outcome = run_with(args(&["--lang", "ja"]), input.to_string().as_bytes());
+                assert_eq!(
+                    (
+                        outcome.code,
+                        outcome.stdout.as_str(),
+                        outcome.stderr.as_str()
+                    ),
+                    (0, "", ""),
+                    "{input}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_hook_lets_a_null_reply_through_without_stop_hook_active() {
+        let input = json!({ "last_assistant_message": null }).to_string();
         let outcome = run_with(args(&["--lang", "ja"]), input.as_bytes());
-        assert_eq!((outcome.code, outcome.stdout.as_str()), (1, ""));
-        assert_ne!(outcome.stderr, "");
+        assert_eq!(
+            (
+                outcome.code,
+                outcome.stdout.as_str(),
+                outcome.stderr.as_str()
+            ),
+            (0, "", "")
+        );
+    }
+
+    #[test]
+    fn a_hook_input_with_neither_key_exits_with_1() {
+        for input in [json!({}), json!({ "hook_event_name": "Stop" })] {
+            let outcome = run_with(args(&["--lang", "ja"]), input.to_string().as_bytes());
+            assert_eq!((outcome.code, outcome.stdout.as_str()), (1, ""), "{input}");
+            assert_ne!(outcome.stderr, "", "{input}");
+        }
     }
 
     // The Claude Code hooks document gives the keys `decision` and `reason`
@@ -419,27 +460,6 @@ mod tests {
             "{\"decision\":\"block\",\"reason\":\"応答が日本語ではありませんでした (判定した言語: en)。\
              日本語で書き直してください。英語のまま残す部分は、コードブロックに入れると判定に含まれません。\"}\n"
         );
-    }
-
-    // `stop_hook_active` is looked at before `last_assistant_message`, so a
-    // reply is not needed once a stop hook has made the turn go on.
-    #[test]
-    fn the_hook_lets_an_input_with_no_reply_through_when_a_stop_hook_made_the_turn_go_on() {
-        for input in [
-            json!({ "stop_hook_active": true }),
-            json!({ "stop_hook_active": true, "last_assistant_message": 1 }),
-        ] {
-            let outcome = run_with(args(&["--lang", "ja"]), input.to_string().as_bytes());
-            assert_eq!(
-                (
-                    outcome.code,
-                    outcome.stdout.as_str(),
-                    outcome.stderr.as_str()
-                ),
-                (0, "", ""),
-                "{input}"
-            );
-        }
     }
 
     #[test]
@@ -586,34 +606,41 @@ mod tests {
         assert_eq!(code, 1);
     }
 
-    // The Claude Code hooks document gives `stop_hook_active` as a boolean (the
-    // example of the Stop input). Without one, the hook cannot tell whether a
-    // stop hook made the turn go on, so it lets the reply through by exiting
-    // with 1, which that document gives as a non-blocking error.
+    // Should Claude Code change `stop_hook_active`, replies are still judged.
+    // The Claude Code hooks document (Stop input) gives a cap on the
+    // continuations in a row, counted anew each time Claude calls a tool.
     #[test]
-    fn a_hook_input_without_a_boolean_stop_hook_active_exits_with_1() {
+    fn the_hook_judges_a_reply_without_a_boolean_stop_hook_active() {
         for active in [None, Some(json!("true")), Some(json!(1)), Some(Value::Null)] {
-            let mut input = json!({ "last_assistant_message": ENGLISH });
-            if let Some(active) = active {
-                input["stop_hook_active"] = active;
+            for (reply, blocked) in [(ENGLISH, true), (JAPANESE, false)] {
+                let mut input = json!({ "last_assistant_message": reply });
+                if let Some(active) = &active {
+                    input["stop_hook_active"] = active.clone();
+                }
+                let outcome = run_with(args(&["--lang", "ja"]), input.to_string().as_bytes());
+                assert_eq!((outcome.code, outcome.stderr.as_str()), (0, ""), "{input}");
+                assert_eq!(
+                    outcome.stdout.contains("\"decision\":\"block\""),
+                    blocked,
+                    "{input}"
+                );
+                assert_eq!(outcome.stdout.is_empty(), !blocked, "{input}");
             }
-            let outcome = run_with(args(&["--lang", "ja"]), input.to_string().as_bytes());
-            assert_eq!((outcome.code, outcome.stdout.as_str()), (1, ""), "{input}");
-            assert_ne!(outcome.stderr, "", "{input}");
         }
     }
 
     #[test]
-    fn a_hook_input_whose_last_assistant_message_is_not_a_string_exits_with_1() {
-        for message in [Value::Null, json!(1), json!([ENGLISH])] {
-            let input = json!({ "stop_hook_active": false, "last_assistant_message": message });
-            let outcome = run_with(args(&["--lang", "ja"]), input.to_string().as_bytes());
-            assert_eq!(
-                (outcome.code, outcome.stdout.as_str()),
-                (1, ""),
-                "{message}"
-            );
-            assert_ne!(outcome.stderr, "");
+    fn a_reply_that_is_neither_a_string_nor_null_exits_with_1() {
+        for message in [json!(1), json!(true), json!([ENGLISH]), json!({})] {
+            for active in [None, Some(json!(false)), Some(json!(true)), Some(json!(1))] {
+                let mut input = json!({ "last_assistant_message": message });
+                if let Some(active) = active {
+                    input["stop_hook_active"] = active;
+                }
+                let outcome = run_with(args(&["--lang", "ja"]), input.to_string().as_bytes());
+                assert_eq!((outcome.code, outcome.stdout.as_str()), (1, ""), "{input}");
+                assert_ne!(outcome.stderr, "", "{input}");
+            }
         }
     }
 
