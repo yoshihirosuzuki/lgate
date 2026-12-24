@@ -110,6 +110,36 @@ cargo build --release --locked
 
 応答の言語を判定できないときは、ブロックしません。また、Stop フックがブロックしたあとに Claude が書き直した応答は、ブロックを繰り返さないように、判定せずに通します。
 
+### 動作を調べる
+
+lgate が応答をどう判定したかを知りたいときは、`command` に `--debug` を足し、ログを書くファイルを絶対パスで指定します。`--debug` は、0.1.0 より後のバージョンで使えます。ファイルはなければ作られますが、ディレクトリは先に作っておいてください。
+
+```json
+"command": "/path/to/lgate --lang ja --debug /path/to/lgate.jsonl"
+```
+
+Claude が応答を終えるたびに、判定の結果が 1 行の JSON でログに書き足されます。たとえば、ブロックした応答だけを見るには、次のコマンドを実行します。
+
+```sh
+jq 'select(.result == "blocked")' /path/to/lgate.jsonl
+```
+
+`result` の値の意味は次のとおりです。
+
+| `result` | 意味 |
+|---|---|
+| `allowed` | 指定した言語だったので通した |
+| `blocked` | 指定した言語ではなかったのでブロックした |
+| `undetermined` | 言語を判定できなかったので通した |
+| `not_judged` | Stop フックによって続いたターン (書き直した応答など) か、本文のないターンだったので、判定せずに通した |
+| `error` | フックの入力を読めないか、入力に誤りがあったので通した |
+
+判定した言語は `detected` に、`--lang` で指定した言語は `allowed` に、言語コードで書かれます。`not_judged` と `error` のときは、理由が `reason` に書かれ、Claude Code の画面にも出ます。
+
+ログに応答の本文は書きません。どの応答かを知りたいときは、`~/.claude/projects/` の下にある会話の記録 (トランスクリプト) `<session_id の値>.jsonl` を開き、`promptId` がログの `prompt_id` と同じ行を探してください。応答は、その行よりあとにあります。
+
+lgate はログの古い行を消しません。調べ終わったら、`--debug` の指定とログのファイルを消してください。
+
 ## 質問と貢献
 
 質問、不具合の報告、要望の出し先は [SUPPORT.md](SUPPORT.md) に、変更を提案する手順は [CONTRIBUTING.md](CONTRIBUTING.md) にあります。参加するときは、[行動規範](CODE_OF_CONDUCT.md)を守ってください。
