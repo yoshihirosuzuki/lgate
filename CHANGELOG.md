@@ -6,6 +6,8 @@ lgate の主な変更を記録します。形式は [Keep a Changelog 1.1.0](htt
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
 ### 追加
 
 - `--debug <ファイル>`: フックの判定の結果をファイルに書き足し、エラーの理由と判定しなかった理由を Claude Code の画面に出す
@@ -27,5 +29,6 @@ lgate の主な変更を記録します。形式は [Keep a Changelog 1.1.0](htt
 - `lgate detect`: 渡した文章の言語コードを出力する
 - `lgate --version`: lgate のバージョンを出力する
 
-[Unreleased]: https://github.com/yoshihirosuzuki/lgate/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/yoshihirosuzuki/lgate/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/yoshihirosuzuki/lgate/releases/tag/v0.2.0
 [0.1.0]: https://github.com/yoshihirosuzuki/lgate/releases/tag/v0.1.0

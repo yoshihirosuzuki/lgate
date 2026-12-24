@@ -54,13 +54,13 @@ macOS (arm64、x86_64)、Linux (arm64、x86_64)、Windows (x86_64) 用の実行�
 macOS と Linux では、次のコマンドを実行します。
 
 ```sh
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/yoshihirosuzuki/lgate/releases/download/v0.1.0/lgate-installer.sh | sh
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/yoshihirosuzuki/lgate/releases/download/v0.2.0/lgate-installer.sh | sh
 ```
 
 Windows では、次のコマンドを実行します。
 
 ```powershell
-powershell -ExecutionPolicy Bypass -c "irm https://github.com/yoshihirosuzuki/lgate/releases/download/v0.1.0/lgate-installer.ps1 | iex"
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/yoshihirosuzuki/lgate/releases/download/v0.2.0/lgate-installer.ps1 | iex"
 ```
 
 実行ファイルは、ホームディレクトリの `.cargo/bin/lgate` (Windows では `.cargo\bin\lgate.exe`) に入ります。環境変数 `CARGO_HOME` を設定しているときは、そのディレクトリの `bin` に入ります。インストーラーは、このディレクトリを `PATH` に加えます。`lgate` を実行できないときは、ターミナルを開き直してください。
@@ -72,13 +72,13 @@ powershell -ExecutionPolicy Bypass -c "irm https://github.com/yoshihirosuzuki/lg
 Rust 1.100 以降が必要です。[crates.io](https://crates.io/crates/lgate) からインストールするには、次のコマンドを実行します。
 
 ```sh
-cargo install lgate@0.1.0 --locked
+cargo install lgate@0.2.0 --locked
 ```
 
 リポジトリのソースからビルドするには、次のコマンドを実行します。`target/release/lgate` (Windows では `target/release/lgate.exe`) ができます。このあとの例の `lgate` は、このファイルのパスに読み替えてください。
 
 ```sh
-git clone --branch v0.1.0 https://github.com/yoshihirosuzuki/lgate.git
+git clone --branch v0.2.0 https://github.com/yoshihirosuzuki/lgate.git
 cd lgate
 cargo build --release --locked
 ```
@@ -112,7 +112,7 @@ cargo build --release --locked
 
 ### 動作を調べる
 
-lgate が応答をどう判定したかを知りたいときは、`command` に `--debug` を足し、ログを書くファイルを絶対パスで指定します。`--debug` は、0.1.0 より後のバージョンで使えます。ファイルはなければ作られますが、ディレクトリは先に作っておいてください。
+lgate が応答をどう判定したかを知りたいときは、`command` に `--debug` を足し、ログを書くファイルを絶対パスで指定します。`--debug` は、0.2.0 以降のバージョンで使えます。ファイルはなければ作られますが、ディレクトリは先に作っておいてください。
 
 ```json
 "command": "/path/to/lgate --lang ja --debug /path/to/lgate.jsonl"
