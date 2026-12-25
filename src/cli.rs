@@ -480,6 +480,29 @@ mod tests {
         assert_eq!((outcome.code, outcome.stdout.as_str()), (0, ""));
     }
 
+    // For these CLD2 gives `iw` and `zh-Hant`, which are not the names to give
+    // to `--lang`.
+    #[test]
+    fn the_hook_judges_by_the_name_lgate_gives_the_language() {
+        for (language, cld2_code, reply) in [
+            ("he", "iw", "שלום לכולם, זהו משפט קצר שנכתב בעברית."),
+            (
+                "zh",
+                "zh-Hant",
+                "測試已經全部通過,命令列介面已經準備好了,請確認這些變更是否正確。",
+            ),
+        ] {
+            assert_eq!(detect_language(reply), Some(cld2_code));
+            let outcome = run_with(args(&["--lang", language]), &hook_input(false, reply));
+            assert_eq!((outcome.code, outcome.stdout.as_str()), (0, ""), "{reply}");
+            let outcome = run_with(args(&["--lang", "ja"]), &hook_input(false, reply));
+            let output: Value = serde_json::from_str(&outcome.stdout).unwrap();
+            assert_eq!(output["decision"], "block", "{reply}");
+            let reason = output["reason"].as_str().unwrap();
+            assert!(reason.contains(&format!(": {language})")), "{reason}");
+        }
+    }
+
     // For these CLD2 gives a code that stands for a script, not a language.
     #[test]
     fn the_hook_lets_a_reply_through_when_only_its_script_is_known() {
@@ -501,9 +524,45 @@ mod tests {
 
     #[test]
     fn a_hook_input_that_is_not_json_exits_with_1() {
-        let outcome = run_with(args(&["--lang", "ja"]), b"not json");
-        assert_eq!((outcome.code, outcome.stdout.as_str()), (1, ""));
-        assert_ne!(outcome.stderr, "");
+        for input in [
+            &b"not json"[..],
+            b"",
+            // JSON but for the string, which is not UTF-8.
+            b"{\"last_assistant_message\":\"\xff\"}",
+        ] {
+            let outcome = run_with(args(&["--lang", "ja"]), input);
+            assert_eq!(
+                (outcome.code, outcome.stdout.as_str()),
+                (1, ""),
+                "{input:?}"
+            );
+            assert_ne!(outcome.stderr, "", "{input:?}");
+        }
+    }
+
+    // The usage helps with an option written the wrong way. It does not list
+    // the languages, so an unknown one points to the help instead.
+    #[test]
+    fn mistaken_options_exit_with_1_and_the_usage() {
+        for (mistaken, with_usage) in [
+            (&["--lang"][..], true),
+            (&["--lang", "ja", "--debug"], true),
+            (&["--unknown"], true),
+            (&["detect", "--unknown"], true),
+            (&["--lang", "jp"], false),
+        ] {
+            let outcome = run_with(args(mistaken), &hook_input(false, ENGLISH));
+            assert_eq!(
+                (outcome.code, outcome.stdout.as_str()),
+                (1, ""),
+                "{mistaken:?}"
+            );
+            assert_eq!(
+                outcome.stderr.contains("lgate --lang <"),
+                with_usage,
+                "{mistaken:?}"
+            );
+        }
     }
 
     // Claude Code 2.1.356 leaves `last_assistant_message` out when the turn
