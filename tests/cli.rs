@@ -232,6 +232,30 @@ fn a_log_that_cannot_be_written_is_told_and_does_not_change_the_judgment() {
 }
 
 #[test]
+fn the_directory_of_the_log_is_not_made() {
+    // A name of its own for each run, so that a directory left by a run that
+    // failed does not fail the next one.
+    let name = format!("no-such-directory-{}", std::process::id());
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let input = json!({ "stop_hook_active": false, "last_assistant_message": JAPANESE });
+    let message = system_message(&run_debug(&dir.join("lgate.jsonl"), &input.to_string()));
+    assert!(message.contains(dir.to_str().unwrap()), "{message}");
+    assert!(!dir.exists());
+}
+
+// Only the first 1,000,000 bytes are judged, and the log gives the length
+// before the cut.
+#[test]
+fn the_log_tells_the_whole_length_of_a_reply_too_long_to_judge_whole() {
+    let reply = JAPANESE.repeat(1_000_000 / JAPANESE.len() + 1);
+    let input = json!({ "stop_hook_active": false, "last_assistant_message": reply });
+    let (entry, stdout) = entry_of_a_run("too-long", &input.to_string());
+    assert_eq!(stdout, "");
+    assert_eq!(entry["result"], "allowed");
+    assert_eq!(entry["judged_bytes"], reply.len());
+}
+
+#[test]
 fn runs_at_the_same_time_each_add_a_whole_line_to_the_log() {
     let log = new_log("same-time");
     // Long keys make long lines, which are likelier to mix.

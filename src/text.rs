@@ -496,6 +496,27 @@ mod tests {
     #[test]
     fn a_fence_indented_by_four_spaces_does_not_close_a_code_block() {
         assert_eq!(words("```\ncode\n    ```\nstill code\n```\n後"), ["後"]);
+        // In a list item, from where its content starts.
+        assert_eq!(
+            words("- ```\n  code\n      ```\n  still code\n  ```\n後"),
+            ["後"]
+        );
+    }
+
+    // CommonMark 0.31.2, 4.5: spaces after a closing fence do not count
+    // toward its length.
+    #[test]
+    fn a_shorter_fence_with_a_space_after_it_does_not_close_a_code_block() {
+        assert_eq!(words("````\ncode\n``` \nstill code\n````\n後"), ["後"]);
+    }
+
+    // CommonMark 0.31.2, 2.1: a carriage return and a line feed end a line
+    // together.
+    #[test]
+    fn lines_that_end_with_a_carriage_return_and_a_line_feed_are_read() {
+        let text =
+            "前\r\n```\r\ncode\r\n```\r\n> quoted\r\n\r\n見出し\r\n---\r\n    code\r\n後\r\n";
+        assert_eq!(words(text), ["前", "見出し", "後"]);
     }
 
     // CommonMark 0.31.2, 5.2: the content of a list item starts after its
@@ -565,6 +586,25 @@ mod tests {
         assert_eq!(words("- \n後"), ["後"]);
     }
 
+    // CommonMark 0.31.2, 5.2: the content of a list item starts one to four
+    // spaces after its marker (rule 1), or one space after it when the item
+    // starts with an indented code block (rule 2) or a blank line (rule 3). A
+    // line in the item is then code only from four columns further (4.4).
+    #[test]
+    fn the_column_of_the_content_of_a_list_item_tells_prose_from_code() {
+        assert_eq!(words("-    項目\n後"), ["-", "項目", "後"]);
+        assert_eq!(words("1.      code here\n後"), ["後"]);
+        assert_eq!(
+            words("- 項目\n\n     続き\n\n      code"),
+            ["-", "項目", "続き"]
+        );
+        assert_eq!(words("-\n     本文\n\n      code"), ["本文"]);
+        assert_eq!(
+            words("-\t項目\n\n    続き\n\n        code"),
+            ["-", "項目", "続き"]
+        );
+    }
+
     // CommonMark 0.31.2, 5.2: a list item that interrupts a paragraph does not
     // start with a blank line, and if ordered, starts with 1. A following
     // item of the same list is not an interruption.
@@ -629,6 +669,30 @@ mod tests {
         assert_eq!(words("- * * *\n後"), ["後"]);
         assert_eq!(words("# 見出し\n    code\n後"), ["#", "見出し", "後"]);
         assert_eq!(words("本文\n#\t見出し\n    code"), ["本文", "#", "見出し"]);
+        assert_eq!(words("本文\n*\t*\t*\n    code"), ["本文"]);
+        assert_eq!(words("見出し\n=== \t\n    code"), ["見出し"]);
+    }
+
+    // CommonMark 0.31.2, 4.1 to 4.3: a thematic break has only its marks,
+    // spaces and tabs, a setext heading underline has only spaces or tabs
+    // after its marks, and an ATX heading has one to six `#` and then a space,
+    // a tab or the end of the line. A line that only looks like one goes on
+    // with the paragraph, and so does an indented line after it.
+    #[test]
+    fn lines_that_only_look_like_breaks_or_headings_are_prose() {
+        assert_eq!(
+            words("- 速い - 軽い - 安い"),
+            ["-", "速い", "-", "軽い", "-", "安い"]
+        );
+        assert_eq!(
+            words("本文\n== 比較\n    続き"),
+            ["本文", "==", "比較", "続き"]
+        );
+        assert_eq!(words("本文\n#番号\n    続き"), ["本文", "#番号", "続き"]);
+        assert_eq!(
+            words("本文\n####### 七つ\n    続き"),
+            ["本文", "#######", "七つ", "続き"]
+        );
     }
 
     // CommonMark 0.31.2, 5.2: lines indented to the content of a list item
@@ -718,9 +782,24 @@ mod tests {
             "$HOME",
             "@param",
             "#include",
+            "%PATH%",
+            "foo[]",
+            "foo{}",
         ] {
             assert_eq!(words(&format!("前 {word} 後")), ["前", "後"], "{word}");
         }
+        for mark in "_.:=<>{}[]()#$@%^&*+~|;".chars() {
+            let word = format!("a{mark}b");
+            assert_eq!(words(&format!("前 {word} 後")), ["前", "後"], "{word}");
+        }
+    }
+
+    #[test]
+    fn emphasized_words_are_kept() {
+        assert_eq!(
+            words("**important** and *new*, not ~~old~~"),
+            ["**important**", "and", "*new*,", "not", "~~old~~"]
+        );
     }
 
     #[test]
