@@ -191,12 +191,13 @@ fn print_version(stdout: &mut dyn Write) -> Result<(), Failure> {
 }
 
 fn print_language(text: &str, stdout: &mut dyn Write) -> Result<(), Failure> {
-    writeln!(stdout, "{}", language_name(text)).map_err(Failure::Write)
+    writeln!(stdout, "{}", language_name(&text_to_judge(text))).map_err(Failure::Write)
 }
 
-/// The name of the language of the prose in `text`, or `und`.
-fn language_name(text: &str) -> &'static str {
-    detect_language(&text_to_judge(text)).map_or(UNDETERMINED, primary_language_subtag)
+/// The name of the language of `prose`, or `und` when CLD2 gives no answer or
+/// one that is not a language.
+fn language_name(prose: &str) -> &'static str {
+    detect_language(prose).map_or(UNDETERMINED, primary_language_subtag)
 }
 
 /// Reads the input of a Stop hook and writes a block when the reply is to be
@@ -303,13 +304,13 @@ fn judge(input: &Value, languages: &[&str]) -> Result<Verdict, Failure> {
 fn judge_reply(reply: &str, languages: &[&str]) -> Verdict {
     let text = text_to_judge(reply);
     let judged_bytes = text.len();
-    match detect_language(&text).map(primary_language_subtag) {
-        None => Verdict::Undetermined { judged_bytes },
-        Some(language) if languages.contains(&language) => Verdict::Allowed {
+    match language_name(&text) {
+        UNDETERMINED => Verdict::Undetermined { judged_bytes },
+        language if languages.contains(&language) => Verdict::Allowed {
             language,
             judged_bytes,
         },
-        Some(language) => Verdict::Blocked {
+        language => Verdict::Blocked {
             language,
             judged_bytes,
         },
@@ -347,7 +348,7 @@ mod tests {
 
     use serde_json::{Value, json};
 
-    use super::run;
+    use super::{detect_language, run, text_to_judge};
 
     struct Outcome {
         code: u8,
@@ -477,6 +478,17 @@ mod tests {
             &hook_input(false, "```\nlet x = 1;\n```"),
         );
         assert_eq!((outcome.code, outcome.stdout.as_str()), (0, ""));
+    }
+
+    // For these CLD2 gives a code that stands for a script, not a language.
+    #[test]
+    fn the_hook_lets_a_reply_through_when_only_its_script_is_known() {
+        for reply in ["⚠️ `make test`", "᚛ᚑᚌᚐᚋ᚜"] {
+            let cld2_code = detect_language(&text_to_judge(reply));
+            assert!(cld2_code.unwrap().starts_with("xx-"), "{reply}");
+            let outcome = run_with(args(&["--lang", "ja"]), &hook_input(false, reply));
+            assert_eq!((outcome.code, outcome.stdout.as_str()), (0, ""), "{reply}");
+        }
     }
 
     // The Claude Code hooks document, Stop input: `stop_hook_active` is true

@@ -148,12 +148,17 @@ fn the_log_tells_a_reply_let_through_and_the_screen_tells_nothing() {
 
 #[test]
 fn only_the_log_tells_a_reply_whose_language_is_undetermined() {
-    let input = json!({ "stop_hook_active": false, "last_assistant_message": "```\nlet x;\n```" });
-    let (entry, stdout) = entry_of_a_run("undetermined", &input.to_string());
-    assert_eq!(stdout, "");
-    assert_eq!(entry["result"], "undetermined");
-    assert_eq!(entry["detected"], "und");
-    assert!(entry["judged_bytes"].is_u64());
+    for (name, reply) in [
+        ("no-prose", "```\nlet x;\n```"),
+        ("only-the-script-known", "⚠️ `make test`"),
+    ] {
+        let input = json!({ "stop_hook_active": false, "last_assistant_message": reply });
+        let (entry, stdout) = entry_of_a_run(name, &input.to_string());
+        assert_eq!(stdout, "", "{reply}");
+        assert_eq!(entry["result"], "undetermined", "{reply}");
+        assert_eq!(entry["detected"], "und", "{reply}");
+        assert!(entry["judged_bytes"].is_u64(), "{reply}");
+    }
 }
 
 #[test]
