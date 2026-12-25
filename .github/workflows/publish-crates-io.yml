@@ -2,10 +2,11 @@
 # (`publish-jobs` in dist-workspace.toml).
 #
 # It gets a short-lived token by crates.io Trusted Publishing, so the
-# repository holds no crates.io token. crates.io gives the token only to a job
-# that uses the `crates-io` environment, and GitHub lets only a run for a `v*`
-# tag use it. crates.io lets a crate set up Trusted Publishing only after its
-# first version is published by hand; CONTRIBUTING.md has the steps.
+# repository holds no crates.io token. With the settings in CONTRIBUTING.md,
+# crates.io gives the token only to a job that uses the `crates-io`
+# environment, and GitHub lets only a run for a `v*` tag use it. crates.io lets
+# a crate set up Trusted Publishing only after its first version is published
+# by hand.
 #
 # `.github/workflows/actions.lock` pins every action to a commit. Run
 # `gh actions-lock` after changing any `uses:`.
