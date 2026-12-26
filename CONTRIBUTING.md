@@ -126,17 +126,29 @@ cargo login
 cargo publish -p lgate --locked
 ```
 
-そのあと、crates.io の lgate の Settings にある「Trusted Publishing」で、次の内容を設定します。
-
-- Repository owner: `yoshihirosuzuki`
-- Repository name: `lgate`
-- Workflow filename: `release.yml`
-
 手動で公開したバージョンのタグをプッシュしても、GitHub Actions は crates.io への公開を省くだけで、失敗しません。
 
-### 5. タグをプッシュする
+### 5. 公開の設定を確かめる
 
-テストしたコミットにタグを付け、プッシュします。
+リポジトリの管理者がプッシュしたタグからだけ公開できるように、GitHub と crates.io に次の設定があることを確かめます。なければ、GitHub、crates.io の順に設定します。
+
+GitHub の lgate の Settings:
+
+- 「Environments」に `crates-io` という environment がある。「Deployment branches and tags」は「Selected branches and tags」で、タグの `v*` だけを登録している。ほかの「Deployment protection rules」は設定していない
+- 「Rulesets」に、すべてのタグを対象にした ruleset がある。「Enforcement status」は「Active」で、「Restrict creations」「Restrict updates」「Restrict deletions」を有効にし、「Bypass list」にはリポジトリの管理者だけを登録している
+
+crates.io の lgate の Settings にある「Trusted Publishing」:
+
+- 次の内容の設定が 1 つだけある
+  - Repository owner: `yoshihirosuzuki`
+  - Repository name: `lgate`
+  - Workflow filename: `release.yml`
+  - Environment name: `crates-io`
+- 「Require trusted publishing for all new versions」を有効にしている。有効にすると、API トークンでは公開できなくなる
+
+### 6. タグをプッシュする
+
+テストしたコミットにタグを付け、プッシュします。タグをプッシュできるのは、リポジトリの管理者だけです。タグの名前は、必ず `v` で始めます。`0.1.0` のようなタグをプッシュすると、GitHub Releases には公開されますが、crates.io には公開されません。
 
 ```sh
 git tag v0.1.0
