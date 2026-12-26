@@ -6,9 +6,11 @@ lgate の主な変更を記録します。形式は [Keep a Changelog 1.1.0](htt
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-26
+
 ### 修正
 
-- 言語を判定できない応答を、フックがどれもブロックせずに通す。これまでは、「⚠️ `make test`」のような一部の応答をブロックしていた
+- 言語を判定できない応答を、フックがブロックせずに通す。これまでは、「⚠️ `make test`」のような一部の応答をブロックしていた
 - `--debug` のログをほかのプロセスがロックしていても、フックが止まらないようにする。1 秒待ってもロックが解けなければ、ログを書くのをやめ、そのことを Claude Code の画面に出す。応答をブロックするかどうかは変わらない。これまでは、ロックが解けるまで待ち続けていた
 
 ## [0.2.0] - 2026-12-24
@@ -34,6 +36,7 @@ lgate の主な変更を記録します。形式は [Keep a Changelog 1.1.0](htt
 - `lgate detect`: 渡した文章の言語コードを出力する
 - `lgate --version`: lgate のバージョンを出力する
 
-[Unreleased]: https://github.com/yoshihirosuzuki/lgate/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/yoshihirosuzuki/lgate/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/yoshihirosuzuki/lgate/releases/tag/v0.2.1
 [0.2.0]: https://github.com/yoshihirosuzuki/lgate/releases/tag/v0.2.0
 [0.1.0]: https://github.com/yoshihirosuzuki/lgate/releases/tag/v0.1.0
