@@ -1,10 +1,11 @@
 //! Runs the built command as a process: its output, its exit code and the log
 //! of its debug mode.
 
-use std::fs;
+use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -229,6 +230,39 @@ fn a_log_that_cannot_be_written_is_told_and_does_not_change_the_judgment() {
     // Both the mistaken input and the log are told.
     let message = system_message(&run_debug(&log, "not json"));
     assert!(message.contains("JSON") && message.contains(log.to_str().unwrap()));
+}
+
+#[test]
+fn a_locked_log_is_told_and_does_not_change_the_judgment() {
+    let input = json!({ "stop_hook_active": false, "last_assistant_message": ENGLISH }).to_string();
+    let log = new_log("locked");
+    let locked = File::create(&log).unwrap();
+    locked.lock().unwrap();
+    let stdout = std::thread::scope(|scope| {
+        let hook = scope.spawn(|| run_debug(&log, &input));
+        // A hook that waits for the lock gets it in the end, so that the test
+        // fails rather than hangs. The limit is far longer than the hook
+        // tries for, so that a slow machine does not fail the test.
+        let limit = Instant::now() + Duration::from_secs(30);
+        while !hook.is_finished() && Instant::now() < limit {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        locked.unlock().unwrap();
+        hook.join().unwrap()
+    });
+    assert_eq!(fs::read_to_string(&log).unwrap(), "");
+
+    let mut output: Value = serde_json::from_str(&stdout).unwrap();
+    let message = output.as_object_mut().unwrap().remove("systemMessage");
+    let told = format!(
+        "lgate: ログを書けません: {}: ほかのプロセスがファイルをロックしています",
+        log.display()
+    );
+    assert_eq!(message, Some(json!(told)));
+    // The rest is the output with a log that is not locked.
+    let not_locked = run_debug(&new_log("not-locked"), &input);
+    assert_eq!(output, serde_json::from_str::<Value>(&not_locked).unwrap());
+    assert_eq!(output["decision"], "block");
 }
 
 #[test]
