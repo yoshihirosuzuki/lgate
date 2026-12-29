@@ -69,7 +69,7 @@ powershell -ExecutionPolicy Bypass -c "irm https://github.com/yoshihirosuzuki/lg
 
 ### Cargo でビルドする
 
-Rust 1.100 以降が必要です。[crates.io](https://crates.io/crates/lgate) からインストールするには、次のコマンドを実行します。
+Rust 1.101 以降が必要です。[crates.io](https://crates.io/crates/lgate) からインストールするには、次のコマンドを実行します。
 
 ```sh
 cargo install lgate@0.2.1 --locked

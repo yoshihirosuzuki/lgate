@@ -5,7 +5,7 @@ members = ["tools/cld2-tablegen"]
 edition = "2024"
 # The same major.minor as `rust` in mise.toml and the install section of
 # README.md; the rust-version-check job of ci.yml compares the three.
-rust-version = "1.100"
+rust-version = "1.101"
 repository = "https://github.com/yoshihirosuzuki/lgate"
 
 [package]
